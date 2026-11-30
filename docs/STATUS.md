@@ -17,7 +17,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Next steps
 
-1. **Ship the stripboard Save button:** apply `064_save_schedule_layout.sql` in Supabase, run `064_save_schedule_layout_check.sql`, merge and push, then test a real schedule.
+1. **Ship the stripboard Save button:** apply `064_save_schedule_layout.sql` in Supabase (it refuses to install if the table has anything that makes saving unsafe), run `064_save_schedule_layout_check.sql`, merge and push, then test a real schedule.
 2. **Confirm the page-load backend is live on Railway.** In a logged-in tab, open the network tab and check the `/api/scripts/<id>/scenes` response headers: `content-encoding: gzip` means the new backend is running. If it is missing, check the Railway deploy logs for a build failure; the likely cause is the `Flask-Compress==1.15` pin failing to install. Then remove `CORS_EXTRA_ORIGINS` from Railway (preview testing is done); the preview share link expires about 08:37 on 2026-11-20 and can be revoked sooner.
 3. **Finish slow page loads.** Measure `/api/scripts/:id/scenes` before and after (needs an auth token) and watch the gthread workers on Railway. Remaining from the audit: Supabase advisors and index review, `select('*')` trimming, `/api` caching headers, polling backoff.
 4. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.

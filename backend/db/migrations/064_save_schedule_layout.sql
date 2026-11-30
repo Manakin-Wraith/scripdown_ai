@@ -1,6 +1,22 @@
 -- Migration 064: save a whole stripboard layout in one transaction.
 -- p_base / p_layout: {"<shooting_day_id>": ["<shooting_day_scenes.id>", ...]}
 -- Returns 'ok', 'conflict' (p_base is stale) or 'invalid'. Called by the backend only.
+-- Saving deletes and reinserts day-scene rows. Refuse to install if the live table
+-- has anything that makes that unsafe (it would lose child rows or fail).
+DO $guard$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint
+               WHERE contype = 'f' AND confrelid = 'shooting_day_scenes'::regclass)
+       OR EXISTS (SELECT 1 FROM pg_trigger
+                  WHERE tgrelid = 'shooting_day_scenes'::regclass AND NOT tgisinternal)
+       OR EXISTS (SELECT 1 FROM pg_attribute
+                  WHERE attrelid = 'shooting_day_scenes'::regclass AND attnum > 0
+                    AND NOT attisdropped AND (attgenerated <> '' OR attidentity <> ''))
+    THEN
+        RAISE EXCEPTION 'migration 064: shooting_day_scenes has a referencing foreign key, trigger or generated column; do not apply';
+    END IF;
+END $guard$;
+
 CREATE OR REPLACE FUNCTION save_schedule_layout(p_schedule_id uuid, p_base jsonb, p_layout jsonb)
 RETURNS text LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE

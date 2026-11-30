@@ -11,6 +11,7 @@ import {
 } from '../../services/apiService';
 import { applyDraft, moveRows, movedSceneIds } from './scheduleDraft';
 import { readDraft, storeDraft } from './draftStorage';
+import { latestOnly } from './latestOnly';
 import ScheduleKanban from './ScheduleKanban';
 import ConflictPanel from './ConflictPanel';
 import CallSheetEditor from './CallSheetEditor';
@@ -41,6 +42,8 @@ const ShootingSchedulePage = () => {
     const [callSheetDay, setCallSheetDay] = useState(null);
     const scheduleNameInputRef = useRef(null);
     const zoomApiRef = useRef(null);
+    // Reloads can land out of order; only the newest one may update the board.
+    const latestDaysRef = useRef(latestOnly());
 
     // Load schedules + script metadata
     useEffect(() => {
@@ -74,26 +77,16 @@ const ShootingSchedulePage = () => {
         setDays([]);
         setDraft(null);
         if (!activeScheduleId) return;
-        let stale = false;
-        const loadDays = async () => {
-            try {
-                const data = await getShootingDays(activeScheduleId);
-                if (stale) return;
-                setDays(data.days || []);
-                setDraft(readDraft(activeScheduleId));
-            } catch (err) {
-                console.error('Failed to load days:', err);
-            }
-        };
-        loadDays();
-        return () => { stale = true; };
+        latestDaysRef.current(getShootingDays(activeScheduleId), (data) => {
+            setDays(data.days || []);
+            setDraft(readDraft(activeScheduleId));
+        }).catch((err) => console.error('Failed to load days:', err));
     }, [activeScheduleId]);
 
     const refreshDays = useCallback(async () => {
         if (!activeScheduleId) return;
         try {
-            const data = await getShootingDays(activeScheduleId);
-            setDays(data.days || []);
+            await latestDaysRef.current(getShootingDays(activeScheduleId), (data) => setDays(data.days || []));
         } catch (err) {
             console.error('Failed to refresh days:', err);
         }
@@ -147,8 +140,7 @@ const ShootingSchedulePage = () => {
         }
         // Reload before dropping the draft so cards never flash back.
         try {
-            const data = await getShootingDays(activeScheduleId);
-            setDays(data.days || []);
+            await latestDaysRef.current(getShootingDays(activeScheduleId), (data) => setDays(data.days || []));
         } catch (err) {
             console.error('Saved, but failed to reload days:', err);
             setDays(applyDraft(days, draft));
