@@ -5,6 +5,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { formatEighths, getSceneEighths } from '../../utils/sceneUtils';
 import { segmentTint } from '../../utils/segmentTint';
+import { UNSAVED_HINT } from './unsavedHint';
 
 const TIME_ICONS = {
     DAY: Sun,
@@ -13,9 +14,8 @@ const TIME_ICONS = {
     DUSK: Sunset,
 };
 
-const ScheduleSceneCard = ({ dayScene, onRemove, isDragOverlay = false, isSelected = false, onToggleSelect, conflict, acknowledged, onResolve }) => {
+const ScheduleSceneCard = ({ dayScene, onRemove, isDragOverlay = false, dirty = false, locked = false, isSelected = false, onToggleSelect, conflict, acknowledged, onResolve }) => {
     const scene = dayScene.scene || dayScene.scenes || {};
-    const sceneId = dayScene.scene_id;
     const cardRef = useRef(null);
     const [tooltipPos, setTooltipPos] = useState(null);
 
@@ -27,8 +27,8 @@ const ScheduleSceneCard = ({ dayScene, onRemove, isDragOverlay = false, isSelect
         transition,
         isDragging,
     } = useSortable({
-        id: sceneId,
-        disabled: isDragOverlay,
+        id: dayScene.id,
+        disabled: isDragOverlay || locked,
     });
 
     const style = {
@@ -106,7 +106,12 @@ const ScheduleSceneCard = ({ dayScene, onRemove, isDragOverlay = false, isSelect
                 {isOmitted && <span className="ssc-omit-badge">OMIT</span>}
                 <span className={`ssc-ie ${intExtClass}`}>{intExt}</span>
                 <span className="ssc-eighths">{formatEighths(eighths)}</span>
-                <button className="ssc-remove" onClick={onRemove} title="Remove from day">
+                <button
+                    className="ssc-remove"
+                    onClick={onRemove}
+                    disabled={dirty}
+                    title={dirty ? UNSAVED_HINT : 'Remove from day'}
+                >
                     <X size={12} />
                 </button>
             </div>

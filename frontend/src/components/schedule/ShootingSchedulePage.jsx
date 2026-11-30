@@ -1,14 +1,16 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Plus, CalendarDays, Trash2, Pencil, Check, X, ZoomIn, ZoomOut, Maximize, RotateCcw, FileText } from 'lucide-react';
-import { Spinner, EmptyState } from '../ui';
+import { Spinner, EmptyState, Button } from '../ui';
 import { useToast } from '../../context/ToastContext';
 import { useConfirmDialog } from '../../context/ConfirmDialogContext';
 import { useScript } from '../../context/ScriptContext';
 import {
     getSchedules, createSchedule, getShootingDays,
-    getScriptMetadata, deleteSchedule, updateSchedule,
+    getScriptMetadata, deleteSchedule, updateSchedule, saveScheduleLayout,
 } from '../../services/apiService';
+import { applyDraft, moveRows, movedSceneIds } from './scheduleDraft';
+import { readDraft, storeDraft } from './draftStorage';
 import ScheduleKanban from './ScheduleKanban';
 import ConflictPanel from './ConflictPanel';
 import CallSheetEditor from './CallSheetEditor';
@@ -28,6 +30,9 @@ const ShootingSchedulePage = () => {
     const [acknowledgedScenes, setAcknowledgedScenes] = useState(new Map());
     const [expandedConflictKey, setExpandedConflictKey] = useState(null);
     const [days, setDays] = useState([]);
+    const [draft, setDraft] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [pendingActions, setPendingActions] = useState(0);
     const [loading, setLoading] = useState(true);
     const [metadata, setMetadata] = useState(null);
     const [editingScheduleId, setEditingScheduleId] = useState(null);
@@ -51,7 +56,8 @@ const ShootingSchedulePage = () => {
                 const scheds = schedData.schedules || [];
                 setSchedules(scheds);
                 if (scheds.length > 0) {
-                    setActiveScheduleId(scheds[0].id);
+                    // Return to the schedule with unsaved moves, if there is one.
+                    setActiveScheduleId((scheds.find(s => readDraft(s.id)) || scheds[0]).id);
                 }
             } catch (err) {
                 console.error('Failed to load schedules:', err);
@@ -65,16 +71,22 @@ const ShootingSchedulePage = () => {
 
     // Load days when active schedule changes
     useEffect(() => {
-        if (!activeScheduleId) { setDays([]); return; }
+        setDays([]);
+        setDraft(null);
+        if (!activeScheduleId) return;
+        let stale = false;
         const loadDays = async () => {
             try {
                 const data = await getShootingDays(activeScheduleId);
+                if (stale) return;
                 setDays(data.days || []);
+                setDraft(readDraft(activeScheduleId));
             } catch (err) {
                 console.error('Failed to load days:', err);
             }
         };
         loadDays();
+        return () => { stale = true; };
     }, [activeScheduleId]);
 
     const refreshDays = useCallback(async () => {
@@ -86,6 +98,111 @@ const ShootingSchedulePage = () => {
             console.error('Failed to refresh days:', err);
         }
     }, [activeScheduleId]);
+
+    // ── Unsaved moves ───────────────────────────────────────────────────────
+
+    const dirty = draft !== null;
+    const shownDays = useMemo(() => applyDraft(days, draft), [days, draft]);
+
+    // Availability warnings are computed for saved days; hide them on moved cards.
+    const moved = useMemo(() => movedSceneIds(days, draft), [days, draft]);
+    const unmoved = useCallback(
+        (byScene) => new Map([...byScene].filter(([sceneId]) => !moved.has(sceneId))),
+        [moved],
+    );
+
+    const updateDraft = useCallback((next) => {
+        setDraft(next);
+        storeDraft(activeScheduleId, next);
+    }, [activeScheduleId]);
+
+    const handleMove = useCallback((rowIds, targetDayId, index) => {
+        const result = moveRows(days, draft, rowIds, targetDayId, index);
+        if (result.refused.length > 0) {
+            toast.error('Not moved', 'That scene is already on that day');
+        }
+        if (result.draft !== draft) updateDraft(result.draft);
+    }, [days, draft, updateDraft, toast]);
+
+    // Instant actions lock dragging until their reload lands, so a move is
+    // never built on rows that are about to change.
+    const runInstant = useCallback(async (action) => {
+        setPendingActions(n => n + 1);
+        try {
+            await action();
+        } finally {
+            setPendingActions(n => n - 1);
+        }
+    }, []);
+
+    const handleSave = async () => {
+        setSaving(true);
+        try {
+            await saveScheduleLayout(activeScheduleId, draft);
+        } catch (err) {
+            console.error('Failed to save schedule:', err);
+            toast.error('Save Failed', err.response?.data?.error || 'Your changes are still here. Try again.');
+            setSaving(false);
+            return;
+        }
+        // Reload before dropping the draft so cards never flash back.
+        try {
+            const data = await getShootingDays(activeScheduleId);
+            setDays(data.days || []);
+        } catch (err) {
+            console.error('Saved, but failed to reload days:', err);
+            setDays(applyDraft(days, draft));
+        }
+        updateDraft(null);
+        setSaving(false);
+        toast.success('Saved', 'Schedule saved');
+    };
+
+    const handleDiscard = async () => {
+        updateDraft(null);
+        await runInstant(refreshDays);
+    };
+
+    // True when it is fine to leave the board; drops the draft if the user agrees.
+    const confirmLeave = useCallback(async () => {
+        if (saving) return false;
+        if (!dirty) return true;
+        const ok = await confirm({
+            title: 'Discard unsaved changes?',
+            message: 'Your scene moves have not been saved.',
+            variant: 'warning',
+            confirmText: 'Discard changes',
+        });
+        if (ok) updateDraft(null);
+        return ok;
+    }, [saving, dirty, confirm, updateDraft]);
+
+    useEffect(() => {
+        if (!dirty) return;
+        const warnUnload = (e) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        const guardLinks = async (e) => {
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            const link = e.target.closest?.('a[href]');
+            if (!link || link.target === '_blank' || link.origin !== window.location.origin) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (await confirmLeave()) navigate(link.pathname + link.search + link.hash);
+        };
+        window.addEventListener('beforeunload', warnUnload);
+        document.addEventListener('click', guardLinks, true);
+        return () => {
+            window.removeEventListener('beforeunload', warnUnload);
+            document.removeEventListener('click', guardLinks, true);
+        };
+    }, [dirty, confirmLeave, navigate]);
+
+    const handleSelectSchedule = async (schedId) => {
+        if (schedId === activeScheduleId) return;
+        if (await confirmLeave()) setActiveScheduleId(schedId);
+    };
 
     const handleResolve = useCallback((dayId, characterName) => {
         setExpandedConflictKey(`${dayId}:${characterName}`);
@@ -108,6 +225,7 @@ const ShootingSchedulePage = () => {
     }, []);
 
     const handleCreateSchedule = async () => {
+        if (!(await confirmLeave())) return;
         try {
             const name = `Schedule ${schedules.length + 1}`;
             const data = await createSchedule(scriptId, name);
@@ -121,15 +239,18 @@ const ShootingSchedulePage = () => {
     };
 
     const handleDeleteSchedule = async (schedId) => {
+        if (saving) return;
         const sched = schedules.find(s => s.id === schedId);
+        const unsaved = dirty && schedId === activeScheduleId ? ' Your unsaved changes will be lost.' : '';
         const ok = await confirm({
             title: 'Delete Schedule?',
-            message: `"${sched?.name || 'This schedule'}" and all its shooting days will be permanently deleted.`,
+            message: `"${sched?.name || 'This schedule'}" and all its shooting days will be permanently deleted.${unsaved}`,
             variant: 'danger'
         });
         if (!ok) return;
         try {
             await deleteSchedule(schedId);
+            storeDraft(schedId, null);
             const remaining = schedules.filter(s => s.id !== schedId);
             setSchedules(remaining);
             setActiveScheduleId(remaining.length > 0 ? remaining[0].id : null);
@@ -207,8 +328,9 @@ const ShootingSchedulePage = () => {
                                         <button
                                             key={type}
                                             className="schedule-gen-item"
-                                            onClick={() => {
+                                            onClick={async () => {
                                                 setGenMenuOpen(false);
+                                                if (!(await confirmLeave())) return;
                                                 navigate(`/scripts/${scriptId}/reports?type=${type}&schedule=${activeScheduleId}`);
                                             }}
                                         >
@@ -264,7 +386,7 @@ const ShootingSchedulePage = () => {
                                 ) : (
                                     <button
                                         className={`schedule-tab ${sched.id === activeScheduleId ? 'active' : ''}`}
-                                        onClick={() => setActiveScheduleId(sched.id)}
+                                        onClick={() => handleSelectSchedule(sched.id)}
                                         onDoubleClick={e => startEditingScheduleName(sched, e)}
                                         title="Double-click to rename"
                                     >
@@ -298,6 +420,16 @@ const ShootingSchedulePage = () => {
                 </div>
             </div>
 
+            {dirty && (
+                <div className="schedule-save-bar" role="status">
+                    <span>Unsaved changes</span>
+                    <Button size="sm" variant="ghost" onClick={handleDiscard} disabled={saving}>Discard</Button>
+                    <Button size="sm" onClick={handleSave} disabled={saving || pendingActions > 0}>
+                        {saving ? 'Saving…' : 'Save'}
+                    </Button>
+                </div>
+            )}
+
             <ConflictPanel
                 scriptId={scriptId}
                 scheduleId={activeScheduleId}
@@ -308,18 +440,24 @@ const ShootingSchedulePage = () => {
                 expandedKey={expandedConflictKey}
                 onExpandedKeyChange={setExpandedConflictKey}
                 refreshDays={refreshDays}
+                dirty={dirty}
+                runInstant={runInstant}
             />
 
             {/* Kanban body */}
             {activeScheduleId ? (
                 <ScheduleKanban
                     scheduleId={activeScheduleId}
-                    days={days}
+                    days={shownDays}
+                    onMove={handleMove}
+                    dirty={dirty}
+                    locked={saving || pendingActions > 0}
+                    runInstant={runInstant}
                     refreshDays={refreshDays}
                     zoomApiRef={zoomApiRef}
                     conflictDayIds={conflictDayIds}
-                    conflictScenes={conflictScenes}
-                    acknowledgedScenes={acknowledgedScenes}
+                    conflictScenes={unmoved(conflictScenes)}
+                    acknowledgedScenes={unmoved(acknowledgedScenes)}
                     onResolve={handleResolve}
                     onOpenCallSheet={setCallSheetDay}
                 />

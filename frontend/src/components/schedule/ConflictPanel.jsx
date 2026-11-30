@@ -9,6 +9,7 @@ import {
 } from '../../services/apiService';
 import { Button } from '../ui';
 import { useToast } from '../../context/ToastContext';
+import { UNSAVED_HINT } from './unsavedHint';
 import './ConflictPanel.css';
 
 // scene_id -> [{ actor_name, character_name, ack_reason? }] for every conflicted scene card
@@ -52,6 +53,8 @@ export default function ConflictPanel({
     expandedKey,
     onExpandedKeyChange,
     refreshDays,
+    dirty,
+    runInstant,
 }) {
     const [conflicts, setConflicts] = useState([]);
     const [acknowledged, setAcknowledged] = useState([]);
@@ -107,11 +110,13 @@ export default function ConflictPanel({
     const doMove = async (c) => {
         if (!c.suggested_day) return;
         try {
-            for (const sid of (c.scene_ids || [])) {
-                await moveSceneToDay(c.shooting_day_id, sid, c.suggested_day.shooting_day_id);
-            }
-            onExpandedKeyChange?.(null);
-            refreshDays?.();
+            await runInstant(async () => {
+                for (const sid of (c.scene_ids || [])) {
+                    await moveSceneToDay(c.shooting_day_id, sid, c.suggested_day.shooting_day_id);
+                }
+                onExpandedKeyChange?.(null);
+                await refreshDays?.();
+            });
         } catch {
             toast.error('Move failed', 'Could not move the scene. Try again.');
         } finally {
@@ -121,11 +126,13 @@ export default function ConflictPanel({
 
     const doUnassign = async (c) => {
         try {
-            for (const sid of (c.scene_ids || [])) {
-                await removeSceneFromDay(c.shooting_day_id, sid);
-            }
-            onExpandedKeyChange?.(null);
-            refreshDays?.();
+            await runInstant(async () => {
+                for (const sid of (c.scene_ids || [])) {
+                    await removeSceneFromDay(c.shooting_day_id, sid);
+                }
+                onExpandedKeyChange?.(null);
+                await refreshDays?.();
+            });
         } catch {
             toast.error('Unassign failed', 'Could not remove the scene from this day.');
         } finally {
@@ -189,6 +196,11 @@ export default function ConflictPanel({
             </button>
             {open && (
                 <>
+                    {dirty && (
+                        <p className="conflict-panel-note">
+                            Shows the saved schedule. {UNSAVED_HINT} to act on conflicts.
+                        </p>
+                    )}
                     <ul className="conflict-panel-list">
                         {conflicts.map((c) => {
                             const k = keyOf(c);
@@ -207,16 +219,16 @@ export default function ConflictPanel({
                                         <div className="conflict-row-actions">
                                             <Button
                                                 size="sm"
-                                                disabled={!c.suggested_day}
-                                                title={c.suggested_day ? undefined : "Every dated day has an availability clash for this scene's principals."}
+                                                disabled={dirty || !c.suggested_day}
+                                                title={dirty ? UNSAVED_HINT : c.suggested_day ? undefined : "Every dated day has an availability clash for this scene's principals."}
                                                 onClick={() => doMove(c)}
                                             >
                                                 {c.suggested_day
                                                     ? `Move to Day ${c.suggested_day.day_number} (${c.suggested_day.shoot_date})`
                                                     : 'No conflict-free day'}
                                             </Button>
-                                            <Button size="sm" variant="ghost" onClick={() => doUnassign(c)}>Unassign</Button>
-                                            <Button size="sm" variant="ghost" onClick={() => setAckDraft(k)}>Acknowledge</Button>
+                                            <Button size="sm" variant="ghost" disabled={dirty} title={dirty ? UNSAVED_HINT : undefined} onClick={() => doUnassign(c)}>Unassign</Button>
+                                            <Button size="sm" variant="ghost" disabled={dirty} title={dirty ? UNSAVED_HINT : undefined} onClick={() => setAckDraft(k)}>Acknowledge</Button>
                                             {ackDraft === k && (
                                                 <span className="conflict-ack-input">
                                                     <input
@@ -225,7 +237,7 @@ export default function ConflictPanel({
                                                         value={ackReason}
                                                         onChange={(e) => setAckReason(e.target.value)}
                                                     />
-                                                    <Button size="sm" onClick={() => doAck(c)}>Save</Button>
+                                                    <Button size="sm" disabled={dirty} title={dirty ? UNSAVED_HINT : undefined} onClick={() => doAck(c)}>Save</Button>
                                                 </span>
                                             )}
                                         </div>
@@ -246,7 +258,7 @@ export default function ConflictPanel({
                                         <li key={keyOf(c)}>
                                             Day {c.day_number} · {c.shoot_date} — {c.actor_name || 'Actor'} ({c.character_name})
                                             {c.ack_reason ? ` · “${c.ack_reason}”` : ''}
-                                            <button className="conflict-unack" onClick={() => doUnack(c)}>Un-acknowledge</button>
+                                            <button className="conflict-unack" disabled={dirty} title={dirty ? UNSAVED_HINT : undefined} onClick={() => doUnack(c)}>Un-acknowledge</button>
                                         </li>
                                     ))}
                                 </ul>

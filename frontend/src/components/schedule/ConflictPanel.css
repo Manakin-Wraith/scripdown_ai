@@ -30,3 +30,10 @@
 .conflict-row--open { background: var(--primary-alpha-15, rgba(245,197,24,.08)); border-radius: var(--radius-md); }
 .conflict-acked { margin-top: var(--space-2); color: var(--text-secondary); font-size: var(--text-xs); }
 .conflict-unack { margin-left: var(--space-2); background: none; border: none; color: var(--primary-400); cursor: pointer; font-size: var(--text-2xs); }
+
+.conflict-panel-note {
+    margin: 0;
+    padding: 4px 12px;
+    font-size: 12px;
+    opacity: 0.75;
+}

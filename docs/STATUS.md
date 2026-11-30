@@ -4,7 +4,8 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-11-30)
 
-- **Revision import fix pushed to `main` (2026-11-30).** It never worked against the live database. Migration 063 is applied; the Railway deploy is unconfirmed. 1076 backend tests pass; not yet run end to end in the app.
+- **Stripboard Save button built, not live (2026-11-30).** On branch `fix/schedule-save-button`. Moves and reorders stay on screen until Save, which writes them in one transaction. Migration 064 is checked on local Postgres but not applied to Supabase; the UI was clicked through against a stand-in backend only.
+- **Revision import works in production (2026-11-30).** Fix deployed as ebc582a with migration 063; confirmed working by a real revision import.
 - **Page-load fixes merged to `main` (a4eca72) and pushed (2026-11-19).** Frontend is live on Vercel: production serves the split bundle (Supabase preconnect in the page, only the react and supabase chunks preloaded, `profile_pic.png` 107 KB); preview and production bundle hashes are identical, so the Lighthouse numbers describe live code. Lighthouse (mobile, login page, median of 3): score 84 to 99, LCP 4.5 s to 2.0 s, FCP 1.2 s to 0.8 s, script transfer 629 KB to 145 KB. **Backend on Railway is unconfirmed:** `/health` stayed 200 for 7.5 minutes and CORS works for app.slateone.studio, but no restart was seen, and gzip, gthread and the `get_scenes` fix can't be seen without an authenticated request. Logged-in pages and API response times are not yet measured.
 - **Checkout is live.** PayFast live credentials are set and outbound checkout is verified (2026-08-27). The inbound payment notification (ITN) has not been exercised on a real transaction yet. Renewals and cancellations are handled by hand while volume is low.
 - **Production-first navigation, Phase 1, is on `main` and live on Vercel (2026-11-10).** Production tabs are URLs, the top bar is Productions, Scripts, Contacts and Locations, and the production Overview is a dashboard. Verified by tests and build only; never clicked through in a browser.
@@ -16,7 +17,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Next steps
 
-1. **Verify the revision import:** once Railway has deployed, re-test with the revised Video Village script.
+1. **Ship the stripboard Save button:** apply `064_save_schedule_layout.sql` in Supabase, run `064_save_schedule_layout_check.sql`, merge and push, then test a real schedule.
 2. **Confirm the page-load backend is live on Railway.** In a logged-in tab, open the network tab and check the `/api/scripts/<id>/scenes` response headers: `content-encoding: gzip` means the new backend is running. If it is missing, check the Railway deploy logs for a build failure; the likely cause is the `Flask-Compress==1.15` pin failing to install. Then remove `CORS_EXTRA_ORIGINS` from Railway (preview testing is done); the preview share link expires about 08:37 on 2026-11-20 and can be revoked sooner.
 3. **Finish slow page loads.** Measure `/api/scripts/:id/scenes` before and after (needs an auth token) and watch the gthread workers on Railway. Remaining from the audit: Supabase advisors and index review, `select('*')` trimming, `/api` caching headers, polling backoff.
 4. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
@@ -29,7 +30,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
-- **Verify revision import** — confirm Railway deploy, real re-test
+- **Stripboard Save button** — built on a branch; apply migration 064, merge, test live
+- **Schedule board load speed** — `get_shooting_days` queries once per day
 - **Revision import gaps** — viewer PDF and `scripts.full_text` stay on the old draft; edits past 5000 characters in one scene go undetected
 - **Confirm page-load backend on Railway** (by 2026-11-20) — check for gzip on `/scenes`; then remove `CORS_EXTRA_ORIGINS`, revoke preview share link
 - **Page-load follow-ups** — Supabase advisors and indexes, `select('*')` trimming, `/api` caching headers, polling backoff
@@ -76,11 +78,13 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Shipped
 
+- **Revision import fix** (shipped 2026-11-30) — ebc582a, migration 063; confirmed with a real revision
 - **Slow page loads, frontend** (shipped 2026-11-19) — code splitting, scoped `get_scenes`, compression merged as a4eca72; Lighthouse 84 to 99, LCP 4.5 s to 2.0 s; production serves the split bundle
 
 ## Changelog
 
-- **2026-11-30 (revision import):** Fixed `PGRST204` on import. Live `script_versions` lacked columns (migration 063), the code wrote nonexistent `scenes` columns and diffed an empty field, and matching by position-based scene numbers would have shifted breakdowns. Migration applied and pushed; deploy and real re-test pending.
+- **2026-11-30 (stripboard save):** Each drag saved on its own and the first slow reload overwrote later moves. Added a Save/Discard bar, `PUT /api/schedules/:id/layout` and the `save_schedule_layout` function (migration 064). Not yet applied or deployed.
+- **2026-11-30 (revision import):** Fixed `PGRST204` on import. Live `script_versions` lacked columns (migration 063), the code wrote nonexistent `scenes` columns and diffed an empty field, and matching by position-based scene numbers would have shifted breakdowns. Migration applied, deployed as ebc582a and confirmed working with a real revision.
 - **2026-11-19 (page-load merge and deploy):** Merged `perf/page-load-audit` to `main` (a4eca72) and pushed. Vercel auto-deployed production; the live bundle matches the one Lighthouse measured. Railway: `/health` 200 throughout, CORS fine, but the new image was not confirmed running (see Next steps 1).
 - **2026-11-19 (CORS extra origins):** `CORS_EXTRA_ORIGINS` env var (comma-separated exact origins) so a Vercel preview can call the API. Exact match only, not a pattern: a `*.vercel.app` regex could be matched by another Vercel account. Remove the Railway variable when not testing a preview.
 - **2026-11-19 (page-load audit fixes):** lazy-loaded all routes except login and layout, vendor chunks for react and supabase, `get_scenes` schedule query scoped to the script (was reading every script's rows), Flask-Compress, gunicorn gthread x4 in Dockerfile and Procfile, polling skips hidden tabs and fetches in parallel, supabase preconnect, `profile_pic.png` 3 MB to 107 kB (kept, a live email links to it).

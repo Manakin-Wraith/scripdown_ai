@@ -53,3 +53,12 @@ export function moveRows(days, draft, rowIds, targetDayId, index = null) {
         && Object.keys(layout).every((dayId) => sameIds(base[dayId], layout[dayId]));
     return { draft: clean ? null : { base, layout }, refused };
 }
+
+// Scenes now on a different day than the server has them, so anything worked
+// out for their saved day (availability warnings) no longer applies.
+export function movedSceneIds(days, draft) {
+    const savedDay = new Map(days.flatMap((day) => (day.scenes || []).map((row) => [row.id, day.id])));
+    return new Set(applyDraft(days, draft).flatMap((day) => (day.scenes || [])
+        .filter((row) => savedDay.get(row.id) !== day.id)
+        .map((row) => row.scene_id)));
+}

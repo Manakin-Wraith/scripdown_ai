@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutOf, applyDraft, moveRows } from './scheduleDraft.js';
+import { layoutOf, applyDraft, moveRows, movedSceneIds } from './scheduleDraft.js';
 
 // row ids are letters; scene_id defaults to "s-<row>"
 const day = (id, ...rows) => ({
@@ -73,4 +73,12 @@ test('rows removed on the server are skipped', () => {
 test('no draft returns the same days', () => {
     const days = [day('d1', 'a')];
     assert.equal(applyDraft(days, null), days);
+});
+
+test('lists scenes that left their saved day, not ones only reordered', () => {
+    const days = [day('d1', 'a', 'b', 'c'), day('d2')];
+    let draft = move(days, null, ['a'], 'd2');
+    draft = move(days, draft, ['c'], 'd1', 0);
+    assert.deepEqual([...movedSceneIds(days, draft)], ['s-a']);
+    assert.equal(movedSceneIds(days, null).size, 0);
 });

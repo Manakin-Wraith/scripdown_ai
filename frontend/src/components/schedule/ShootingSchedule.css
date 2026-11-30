@@ -1155,3 +1155,27 @@
     background: none; border: none; cursor: pointer; font-size: 13px;
 }
 .schedule-gen-item:hover { background: var(--surface-hover, #f3f4f6); }
+
+/* ── Unsaved changes bar ─────────────────────────────────────────────── */
+.schedule-save-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 8px 16px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.schedule-save-bar span {
+    margin-right: auto;
+}
+
+.kanban-day-date-btn:disabled,
+.kanban-delete-day:disabled,
+.ssc-remove:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}

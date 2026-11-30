@@ -7,7 +7,7 @@ import './SelectionSummary.css';
 /**
  * SelectionSummary — works with two data shapes:
  *   1. Board: pass `scenes` (flat array) + `selectedSceneIds` (array or Set of scene.id)
- *   2. Kanban: pass `days` (array with .scenes[]) + `selectedSceneIds` (Set of scene_id)
+ *   2. Kanban: pass `days` (array with .scenes[]) + `selectedSceneIds` (Set of day-scene row id)
  *
  * Kanban-only: pass `onBulkMove(targetDayId, sceneIds)` to enable "Move to Day" action.
  */
@@ -57,7 +57,7 @@ const SelectionSummary = ({ scenes: rawScenes, days, selectedSceneIds, onClear, 
             // Kanban mode — nested in days
             days.forEach(day => {
                 (day.scenes || []).forEach(ds => {
-                    if (idSet.has(ds.scene_id)) {
+                    if (idSet.has(ds.id)) {
                         selected.push(ds.scenes || ds.scene || {});
                     }
                 });
@@ -117,7 +117,7 @@ const SelectionSummary = ({ scenes: rawScenes, days, selectedSceneIds, onClear, 
 
     // Days available to move TO (exclude days that already contain ALL selected scenes)
     const movableDays = days ? days.filter(day => {
-        const daySceneIds = new Set((day.scenes || []).map(ds => ds.scene_id));
+        const daySceneIds = new Set((day.scenes || []).map(ds => ds.id));
         // Show day if at least one selected scene is NOT already in it
         return Array.from(idSet).some(id => !daySceneIds.has(id));
     }) : [];

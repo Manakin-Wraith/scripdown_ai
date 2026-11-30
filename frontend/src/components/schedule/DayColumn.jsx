@@ -5,11 +5,12 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useDroppable } from '@dnd-kit/core';
 import { removeSceneFromDay, deleteShootingDay, updateShootingDay } from '../../services/apiService';
 import ScheduleSceneCard from './ScheduleSceneCard';
+import { UNSAVED_HINT } from './unsavedHint';
 import { formatEighths, getSceneEighths } from '../../utils/sceneUtils';
 import { locationKey } from '../../utils/locationKey';
 import { useToast } from '../../context/ToastContext';
 
-const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onResolve, refreshDays, selectedSceneIds, onToggleSelect, onOpenCallSheet }) => {
+const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onResolve, refreshDays, dirty, locked, runInstant, selectedSceneIds, onToggleSelect, onOpenCallSheet }) => {
     const [editingDate, setEditingDate] = useState(false);
     const [localDate, setLocalDate] = useState(day.shoot_date || '');
     const dateInputRef = useRef(null);
@@ -21,7 +22,7 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
         scene: ds.scenes || ds.scene || {},
     }));
 
-    const sceneIds = useMemo(() => scenes.map(ds => ds.scene_id), [scenes]);
+    const sceneIds = useMemo(() => scenes.map(ds => ds.id), [scenes]);
 
     // Make the column body a droppable target (for empty columns)
     const { setNodeRef: setDropRef, isOver } = useDroppable({
@@ -49,8 +50,10 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
 
     const handleRemoveScene = async (sceneId) => {
         try {
-            await removeSceneFromDay(day.id, sceneId);
-            await refreshDays();
+            await runInstant(async () => {
+                await removeSceneFromDay(day.id, sceneId);
+                await refreshDays();
+            });
         } catch (err) {
             console.error('Failed to remove scene:', err);
             toast.error('Remove Failed', 'Could not remove the scene from this day.');
@@ -65,8 +68,10 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
         });
         if (!ok) return;
         try {
-            await deleteShootingDay(day.id);
-            await refreshDays();
+            await runInstant(async () => {
+                await deleteShootingDay(day.id);
+                await refreshDays();
+            });
         } catch (err) {
             console.error('Failed to delete day:', err);
             toast.error('Delete Failed', 'Could not delete the day.');
@@ -129,7 +134,8 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
                         <button
                             className="kanban-day-date-btn"
                             onClick={() => setEditingDate(true)}
-                            title="Set shoot date"
+                            disabled={dirty}
+                            title={dirty ? UNSAVED_HINT : 'Set shoot date'}
                         >
                             <CalendarDays size={11} />
                             <span>{localDate ? formatDisplayDate(localDate) : 'Add date'}</span>
@@ -145,7 +151,12 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
                     >
                         <ClipboardList size={13} />
                     </button>
-                    <button className="kanban-delete-day" onClick={handleDeleteDay} title="Delete this day">
+                    <button
+                        className="kanban-delete-day"
+                        onClick={handleDeleteDay}
+                        disabled={dirty}
+                        title={dirty ? UNSAVED_HINT : 'Delete this day'}
+                    >
                         <Trash2 size={13} />
                     </button>
                 </div>
@@ -164,11 +175,13 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
                     ) : (
                         scenes.map(ds => (
                             <ScheduleSceneCard
-                                key={ds.scene_id}
+                                key={ds.id}
+                                dirty={dirty}
+                                locked={locked}
                                 dayScene={ds}
                                 onRemove={() => handleRemoveScene(ds.scene_id)}
-                                isSelected={selectedSceneIds?.has(ds.scene_id)}
-                                onToggleSelect={() => onToggleSelect?.(ds.scene_id)}
+                                isSelected={selectedSceneIds?.has(ds.id)}
+                                onToggleSelect={() => onToggleSelect?.(ds.id)}
                                 conflict={conflictScenes?.get(ds.scene_id)}
                                 acknowledged={acknowledgedScenes?.get(ds.scene_id)}
                                 onResolve={(characterName) => onResolve?.(day.id, characterName)}
