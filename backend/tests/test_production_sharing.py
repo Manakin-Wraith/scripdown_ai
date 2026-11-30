@@ -1,5 +1,6 @@
 """Contacts/locations attached to a production are shared with its admins."""
 import os, sys
+import pytest
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -131,3 +132,37 @@ def test_add_crew_accepts_fellow_admins_contact(monkeypatch):
 def test_link_location_accepts_fellow_admins_location(monkeypatch):
     _patch(monkeypatch)
     assert pls.link_location("p1", "lA2", OWNER, actor_id=ADMIN_B)["location_id"] == "lA2"
+
+
+class _StrictIds:
+    """Rejects a non-id in an id filter, as Postgres does for uuid columns."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def table(self, name):
+        query = self._inner.table(name)
+        real_in = query.in_
+
+        def in_(column, values):
+            values = list(values)
+            if column == "id" and "-" in values:
+                raise ValueError('invalid input syntax for type uuid: "-"')
+            return real_in(column, values)
+
+        query.in_ = in_
+        return query
+
+
+@pytest.mark.parametrize("service,list_name,link_table,expected", [
+    (ls, "list_locations", "production_locations", {"lA", "lA2"}),
+    (cs, "list_contacts", "production_crew", {"cA", "cA2", "cP2"}),
+])
+def test_picker_works_before_anything_is_attached(
+        monkeypatch, service, list_name, link_table, expected):
+    store = _store()
+    store[link_table] = []
+    strict = _StrictIds(MockSupabase(store))
+    monkeypatch.setattr(service, "get_supabase_admin", lambda: strict)
+    rows = getattr(service, list_name)(ADMIN_B, production_id="p1")
+    assert {r["id"] for r in rows} == expected

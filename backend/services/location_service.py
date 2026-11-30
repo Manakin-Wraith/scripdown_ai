@@ -94,8 +94,9 @@ def list_locations(user_id, q=None, production_id=None):
         if circle:
             seen = {r["id"] for r in rows}
             extra = _filtered(supabase.table("locations").select("*").in_("owner_id", list(circle)))
-            extra += _filtered(supabase.table("locations").select("*").in_(
-                "id", list(shared_location_ids(supabase, user_id, production_id)) or ["-"]))
+            attached = list(shared_location_ids(supabase, user_id, production_id))
+            if attached:  # an empty or placeholder id list is not a valid uuid filter
+                extra += _filtered(supabase.table("locations").select("*").in_("id", attached))
             for r in extra:
                 if r["id"] not in seen:
                     seen.add(r["id"])

@@ -4,6 +4,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-11-30)
 
+- **Linking the first location or crew contact to a production works again (2026-11-30).** The picker failed with a database error whenever nothing was attached yet.
 - **Report access fixed for production members (2026-11-30).** Anyone added through a production, not invited to the script itself, was refused every report. Report and segment routes now use the same roles as the rest of the app; segment changes need edit access.
 - **Stripboard Save button merged and pushed (2026-11-30).** Moves and reorders stay on screen until Save. Migration 064 is applied and its check passed. Not yet tried on a real schedule.
 - **Revision import works in production (2026-11-30).** Fix deployed as ebc582a with migration 063; confirmed working by a real revision import.
@@ -84,6 +85,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
+- **2026-11-30 (production pickers):** `list_locations` and `list_contacts` filtered `id` by a placeholder `"-"` when nothing was attached, so Postgres rejected the query. The filter is now skipped.
 - **2026-11-30 (report access):** `utils/report_access.py` only allowed the owner or a `script_members` row. It now uses `get_script_role`. Segment writes require member. Found for two production members on Video Village.
 - **2026-11-30 (stripboard save):** Each drag saved on its own and the first slow reload overwrote later moves. Added a Save/Discard bar, `PUT /api/schedules/:id/layout` and the `save_schedule_layout` function (migration 064). Migration applied, merged and pushed.
 - **2026-11-30 (revision import):** Fixed `PGRST204` on import. Live `script_versions` lacked columns (migration 063), the code wrote nonexistent `scenes` columns and diffed an empty field, and matching by position-based scene numbers would have shifted breakdowns. Migration applied, deployed as ebc582a and confirmed working with a real revision.
