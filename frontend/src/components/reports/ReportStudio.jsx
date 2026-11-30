@@ -10,7 +10,7 @@ import { SubscriptionGate } from '../subscription';
 import PageHeader from '../layout/PageHeader';
 import {
     getReportTypes, generateReport, getScriptReports, deleteReport,
-    fetchReportPrintUrl, downloadReportCsv, getScriptMetadata, getFilterOptions, getFilterPresets,
+    fetchReportPrintUrl, downloadReportCsv, downloadReportPdf, getScriptMetadata, getFilterOptions, getFilterPresets,
     saveFilterPreset, deleteFilterPreset, previewReportHtml, getSchedules,
 } from '../../services/apiService';
 import ReportRail from './ReportRail';
@@ -240,7 +240,14 @@ const ReportStudio = () => {
         }
     };
 
-    const handleDownload = (report) => openPrintable(report);
+    const handleDownload = async (report) => {
+        toast.info('Preparing PDF', 'Your download will start shortly.');
+        try {
+            await downloadReportPdf(report.id, report.title);
+        } catch (e) {
+            toast.error('Error', 'Could not download the PDF');
+        }
+    };
     const handlePrint = (report) => openPrintable(report);
 
     const handleDownloadCsv = async (report) => {

@@ -850,6 +850,25 @@ export const fetchReportPrintUrl = async (reportId) => {
 };
 
 /**
+ * Download a report as a PDF file. Rendering a long report takes a while,
+ * so it gets a longer timeout than other requests.
+ */
+export const downloadReportPdf = async (reportId, title = 'Report') => {
+    const response = await api.get(`/api/reports/reports/${reportId}/pdf`, {
+        responseType: 'blob',
+        timeout: 120000,
+    });
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${title.replace(/[^\p{L}\p{N}]+/gu, '_')}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+};
+
+/**
  * Download a report as CSV.
  * @param {string} reportId - The report UUID
  * @param {string} title - The report title, used for the downloaded filename

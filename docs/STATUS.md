@@ -4,6 +4,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-11-30)
 
+- **Report Download now saves a PDF file (2026-11-30).** It used to open the print view. PDF header and breakdown-label spacing fixed too.
 - **Linking the first location or crew contact to a production works again (2026-11-30).** The picker failed with a database error whenever nothing was attached yet.
 - **Report access fixed for production members (2026-11-30).** Anyone added through a production, not invited to the script itself, was refused every report. Report and segment routes now use the same roles as the rest of the app; segment changes need edit access.
 - **Stripboard Save button merged and pushed (2026-11-30).** Moves and reorders stay on screen until Save. Migration 064 is applied and its check passed. Not yet tried on a real schedule.
@@ -32,6 +33,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
+- **Omitted scenes show in the scene breakdown report** — Video Village lists 13 old scenes beside the new ones, unmarked
 - **Test stripboard Save live** — real schedule, two-tab conflict message
 - **Schedule board load speed** — `get_shooting_days` queries once per day
 - **Revision import gaps** — viewer PDF and `scripts.full_text` stay on the old draft; edits past 5000 characters in one scene go undetected
@@ -85,6 +87,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
+- **2026-11-30 (report PDF):** Download called the print view; it now fetches `/pdf`. WeasyPrint ignores flex `gap` and shrank the breakdown labels, so those styles use margins and table cells.
 - **2026-11-30 (production pickers):** `list_locations` and `list_contacts` filtered `id` by a placeholder `"-"` when nothing was attached, so Postgres rejected the query. The filter is now skipped.
 - **2026-11-30 (report access):** `utils/report_access.py` only allowed the owner or a `script_members` row. It now uses `get_script_role`. Segment writes require member. Found for two production members on Video Village.
 - **2026-11-30 (stripboard save):** Each drag saved on its own and the first slow reload overwrote later moves. Added a Save/Discard bar, `PUT /api/schedules/:id/layout` and the `save_schedule_layout` function (migration 064). Migration applied, merged and pushed.

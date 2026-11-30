@@ -2100,14 +2100,14 @@ class ReportService:
         
         .script-info {
             display: flex;
-            gap: 2rem;
             font-size: 9pt;
             color: #666;
             flex-wrap: wrap;
         }
         
+        /* WeasyPrint ignores flex `gap`, so space items with margins. */
         .script-info p {
-            margin: 0;
+            margin: 0 2rem 0 0;
         }
         
         h2 {
@@ -2199,19 +2199,20 @@ class ReportService:
         }
         
         .breakdown-item {
-            display: flex;
-            gap: 8px;
+            display: table;
+            width: 100%;
             line-height: 1.3;
         }
         
         .breakdown-item .label {
             font-weight: 600;
             color: #555;
-            min-width: 90px;
-            flex-shrink: 0;
+            display: table-cell;
+            width: 98px;
         }
         
         .breakdown-item .value {
+            display: table-cell;
             color: #1a1a1a;
             flex: 1;
             word-wrap: break-word;
