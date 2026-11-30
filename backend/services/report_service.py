@@ -493,9 +493,7 @@ class ReportService:
         Multiple values within a single filter are OR-combined.
         Returns subset of scenes matching all active filters.
         """
-        if not filters:
-            return scenes
-        
+        filters = filters or {}
         filtered = list(scenes)
         
         # Location filter (exact match on setting)
@@ -569,7 +567,7 @@ class ReportService:
         Return unique values for each filter dimension.
         Used by frontend to populate filter dropdowns.
         """
-        scenes = self.db.get_scenes(script_id)
+        scenes = self._filter_scenes(self.db.get_scenes(script_id), None)
         
         locations = set()
         location_parents = set()
@@ -656,7 +654,7 @@ class ReportService:
         all_scenes = self.db.get_scenes(script_id)
         
         # Apply filters if provided
-        scenes = self._filter_scenes(all_scenes, filters) if filters else all_scenes
+        scenes = self._filter_scenes(all_scenes, filters)
         
         # Get user-added items from department_items (exclude removed)
         user_items_by_scene = {}
@@ -1031,7 +1029,7 @@ class ReportService:
         html = self._render_report_html(report)
 
         match_count = data.get('summary', {}).get('total_scenes', 0)
-        total_count = len(self.db.get_scenes(script_id))
+        total_count = len(self._filter_scenes(self.db.get_scenes(script_id), None))
 
         return {'html': html, 'match_count': match_count, 'total_count': total_count}
 

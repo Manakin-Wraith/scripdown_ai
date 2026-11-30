@@ -60,7 +60,7 @@ def test_preview_html_returns_html_and_counts(monkeypatch):
     # total_count comes from db.get_scenes (deliberately a longer list than the
     # filtered match_count, so the test distinguishes match vs total).
     monkeypatch.setattr(rr.report_service.db, "get_scenes",
-                        lambda script_id: [1, 2, 3, 4, 5])
+                        lambda script_id: [{'id': n} for n in range(5)])
     # Guard: the real persistence primitive is db.client.table('reports').insert(...)
     # (see generate_report). Swap the whole client so ANY insert during preview fails
     # the test, regardless of which method would have triggered it.
