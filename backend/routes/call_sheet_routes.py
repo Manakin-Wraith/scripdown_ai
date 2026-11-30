@@ -22,6 +22,13 @@ def _redact_one(kind, row):
                              template)[kind][0]
 
 
+@call_sheet_bp.route("/api/productions/<production_id>/call-sheets", methods=["GET"])
+@require_auth
+@require_production_role(min_role="viewer")
+def list_production_call_sheets(production_id):
+    return jsonify({"days": svc.list_shoot_days(production_id, get_user_id())})
+
+
 @call_sheet_bp.route("/api/shooting-days/<day_id>/call-sheet", methods=["POST"])
 @require_auth
 @require_production_role(capability="can_edit_call_sheets", resolver=from_shooting_day_id)

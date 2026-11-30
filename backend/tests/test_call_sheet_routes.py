@@ -422,3 +422,17 @@ def test_get_call_sheet_by_day_anon_is_401(monkeypatch):
     monkeypatch.setattr("middleware.auth.DEV_MODE", False)
     resp = _client().get("/api/shooting-days/d1/call-sheet")
     assert resp.status_code == 401
+
+
+def test_list_production_call_sheets(monkeypatch):
+    store = _store(
+        productions=[{"id": "p1", "owner_id": DEV_USER_ID}],
+        scripts=[{"id": "s1", "production_id": "p1", "user_id": DEV_USER_ID, "title": "Pilot"}],
+        shooting_schedules=[{"id": "sch1", "script_id": "s1", "name": "Schedule 1"}],
+        shooting_days=[{"id": "d1", "schedule_id": "sch1", "day_number": 1}],
+    )
+    _patch(monkeypatch, store)
+    monkeypatch.setattr("services.call_sheet_service.get_user_script_role", lambda *a, **k: "owner")
+    resp = _client().get("/api/productions/p1/call-sheets")
+    assert resp.status_code == 200
+    assert [d["day_id"] for d in resp.get_json()["days"]] == ["d1"]

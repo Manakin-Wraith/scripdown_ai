@@ -4,6 +4,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-11-30)
 
+- **Production Call Sheet tab now lists every shoot day.** Each shows its date and Draft, Published or Not started, and opens the editor. Backend tests: 1116 pass, 1 skipped; frontend builds; not clicked through in a browser. The schedule's Generate menu is readable again (it was white on white).
 - **Call sheet location fix (2026-11-30).** The picker only listed linked locations without saying so, and re-adding a location failed with a generic error. Now it explains where to link, hides locations already on the sheet, and returns a clear 409. The editor also no longer reloads to the top after each change. Call sheet tests: 192 pass; frontend builds; not clicked through in a browser.
 - **Client testing is under way; today's fixes are live (2026-11-30, e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
 - **Schedule stripboard saves with a Save button.** Migration 064 applied. Clicked through against a stand-in backend only; no real save has reached the database yet.
@@ -95,6 +96,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
+- **2026-11-30 (call sheet list):** new GET `/api/productions/:id/call-sheets` and a list above the template editor. No migration. Also fixed the unreadable Generate menu.
 - **2026-11-30 (call sheet locations):** picker hides added locations and says where to link new ones; duplicate add returns 409 instead of 500; edits no longer remount the editor.
 
 - **2026-11-30 (omitted scenes):** The omitted filter only ran when a report had filters. It now always runs, including filter choices and preview counts.

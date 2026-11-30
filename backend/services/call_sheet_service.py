@@ -8,6 +8,7 @@ including the "permission-system fork" note on why this is production-authz
 scoped despite being anchored to a shooting_day (script-role world).
 """
 from db.supabase_client import get_supabase_admin
+from middleware.authorization import get_script_role as get_user_script_role
 
 try:
     from weasyprint import HTML
@@ -177,6 +178,46 @@ def get_by_day(shooting_day_id):
     if not existing.data:
         return NOT_FOUND
     return get_call_sheet(existing.data[0]["id"])
+
+
+def list_shoot_days(production_id, user_id):
+    """Every shooting day in the production's schedules, with its call sheet's
+    status (None when none has been started). Scripts the user can't open are
+    left out: the editor needs script access to load the cast."""
+    supabase = get_supabase_admin()
+    scripts = (supabase.table("scripts").select("id, title")
+               .eq("production_id", production_id).execute().data or [])
+    scripts_by_id = {s["id"]: s for s in scripts
+                     if get_user_script_role(s["id"], user_id, supabase)}
+    if not scripts_by_id:
+        return []
+    schedules = (supabase.table("shooting_schedules").select("id, script_id, name, created_at")
+                 .in_("script_id", list(scripts_by_id)).execute().data or [])
+    schedules_by_id = {s["id"]: s for s in schedules}
+    if not schedules_by_id:
+        return []
+    days = (supabase.table("shooting_days").select("id, schedule_id, day_number, shoot_date")
+            .in_("schedule_id", list(schedules_by_id)).execute().data or [])
+    if not days:
+        return []
+    sheets = (supabase.table("call_sheets").select("id, shooting_day_id, status")
+              .in_("shooting_day_id", [d["id"] for d in days]).execute().data or [])
+    sheets_by_day = {s["shooting_day_id"]: s for s in sheets}
+    rows = []
+    for day in days:
+        schedule = schedules_by_id[day["schedule_id"]]
+        script = scripts_by_id[schedule["script_id"]]
+        sheet = sheets_by_day.get(day["id"]) or {}
+        rows.append((
+            (script.get("title") or "", schedule.get("created_at") or "",
+             schedule["id"], day.get("day_number") or 0),
+            {"day_id": day["id"], "day_number": day.get("day_number"),
+             "shoot_date": day.get("shoot_date"), "script_id": script["id"],
+             "script_title": script.get("title"), "schedule_id": schedule["id"],
+             "schedule_name": schedule.get("name"),
+             "call_sheet_id": sheet.get("id"), "status": sheet.get("status")},
+        ))
+    return [row for _, row in sorted(rows, key=lambda pair: pair[0])]
 
 
 def get_call_sheet(call_sheet_id):

@@ -503,3 +503,43 @@ def test_render_call_sheet_pdf_returns_pdf_bytes(monkeypatch):
 def test_render_call_sheet_pdf_not_found(monkeypatch):
     _patch(monkeypatch, _store())
     assert svc.render_call_sheet_pdf("nope") is svc.NOT_FOUND
+
+
+def _days_store(**overrides):
+    base = dict(
+        scripts=[
+            {"id": "s1", "production_id": "p1", "user_id": "owner", "title": "Pilot"},
+            {"id": "s2", "production_id": "p1", "user_id": "owner", "title": "Teaser"},
+            {"id": "s9", "production_id": "p_other", "user_id": "owner", "title": "Elsewhere"},
+        ],
+        shooting_schedules=[
+            {"id": "sch1", "script_id": "s1", "name": "Schedule 1", "created_at": "2026-01-01"},
+            {"id": "sch9", "script_id": "s9", "name": "Other", "created_at": "2026-01-01"},
+        ],
+        shooting_days=[
+            {"id": "d2", "schedule_id": "sch1", "day_number": 2, "shoot_date": None},
+            {"id": "d1", "schedule_id": "sch1", "day_number": 1, "shoot_date": "2026-12-02"},
+            {"id": "d9", "schedule_id": "sch9", "day_number": 1, "shoot_date": None},
+        ],
+        call_sheets=[{"id": "cs1", "production_id": "p1", "shooting_day_id": "d1", "status": "draft"}],
+        script_members=[],
+    )
+    base.update(overrides)
+    return _store(**base)
+
+
+def test_list_shoot_days_returns_each_day_with_call_sheet_status(monkeypatch):
+    _patch(monkeypatch, _days_store())
+    rows = svc.list_shoot_days("p1", "owner")
+    assert [(r["day_id"], r["day_number"], r["shoot_date"], r["status"], r["call_sheet_id"]) for r in rows] == [
+        ("d1", 1, "2026-12-02", "draft", "cs1"),
+        ("d2", 2, None, None, None),
+    ]
+    assert rows[0]["script_id"] == "s1"
+    assert rows[0]["script_title"] == "Pilot"
+    assert rows[0]["schedule_name"] == "Schedule 1"
+
+
+def test_list_shoot_days_hides_scripts_the_user_cannot_open(monkeypatch):
+    _patch(monkeypatch, _days_store())
+    assert svc.list_shoot_days("p1", "stranger") == []

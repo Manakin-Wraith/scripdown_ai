@@ -11,6 +11,7 @@ import ProductionCrewTab from '../components/productions/ProductionCrewTab';
 import ProductionLocationsTab from '../components/productions/ProductionLocationsTab';
 import ProductionMembersTab from '../components/productions/ProductionMembersTab';
 import ProductionCallSheetTab from '../components/productions/ProductionCallSheetTab';
+import ProductionCallSheetList from '../components/productions/ProductionCallSheetList';
 import ProductionCastTab from '../components/productions/ProductionCastTab';
 import DetachScriptModal from '../components/productions/DetachScriptModal';
 import './ProductionPages.css';
@@ -188,7 +189,10 @@ export default function ProductionDetailPage() {
                 <ProductionLocationsTab productionId={productionId} access={access} />
             )}
             {activeTab === 'callsheet' && isMember && (
-                <ProductionCallSheetTab productionId={productionId} access={access} />
+                <>
+                    <ProductionCallSheetList productionId={productionId} />
+                    <ProductionCallSheetTab productionId={productionId} access={access} />
+                </>
             )}
             {activeTab === 'members' && canManageMembers && (
                 <ProductionMembersTab productionId={productionId} access={access} scriptCount={scripts.length} />

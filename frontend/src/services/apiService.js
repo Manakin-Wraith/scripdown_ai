@@ -2717,6 +2717,17 @@ export const getCallSheet = async (callSheetId) => {
     }
 };
 
+// Every shoot day in the production with its call sheet status (null = none yet)
+export const listProductionCallSheets = async (productionId) => {
+    try {
+        const response = await api.get(`/api/productions/${productionId}/call-sheets`);
+        return response.data;
+    } catch (error) {
+        console.error('Error listing production call sheets:', error);
+        throw error;
+    }
+};
+
 // Viewer-accessible: looks up an existing call sheet for a shooting day
 // WITHOUT creating one (404 if none exists yet). Unlike getOrCreateCallSheet
 // (POST, gated on can_edit_call_sheets), this is gated at viewer level.
