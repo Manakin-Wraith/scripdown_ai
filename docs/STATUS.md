@@ -4,6 +4,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-11-30)
 
+- **Report access fixed for production members (2026-11-30).** Anyone added through a production, not invited to the script itself, was refused every report. Report and segment routes now use the same roles as the rest of the app; segment changes need edit access.
 - **Stripboard Save button merged and pushed (2026-11-30).** Moves and reorders stay on screen until Save. Migration 064 is applied and its check passed. Not yet tried on a real schedule.
 - **Revision import works in production (2026-11-30).** Fix deployed as ebc582a with migration 063; confirmed working by a real revision import.
 - **Page-load fixes merged to `main` (a4eca72) and pushed (2026-11-19).** Frontend is live on Vercel: production serves the split bundle (Supabase preconnect in the page, only the react and supabase chunks preloaded, `profile_pic.png` 107 KB); preview and production bundle hashes are identical, so the Lighthouse numbers describe live code. Lighthouse (mobile, login page, median of 3): score 84 to 99, LCP 4.5 s to 2.0 s, FCP 1.2 s to 0.8 s, script transfer 629 KB to 145 KB. **Backend on Railway is unconfirmed:** `/health` stayed 200 for 7.5 minutes and CORS works for app.slateone.studio, but no restart was seen, and gzip, gthread and the `get_scenes` fix can't be seen without an authenticated request. Logged-in pages and API response times are not yet measured.
@@ -83,6 +84,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
+- **2026-11-30 (report access):** `utils/report_access.py` only allowed the owner or a `script_members` row. It now uses `get_script_role`. Segment writes require member. Found for two production members on Video Village.
 - **2026-11-30 (stripboard save):** Each drag saved on its own and the first slow reload overwrote later moves. Added a Save/Discard bar, `PUT /api/schedules/:id/layout` and the `save_schedule_layout` function (migration 064). Migration applied, merged and pushed.
 - **2026-11-30 (revision import):** Fixed `PGRST204` on import. Live `script_versions` lacked columns (migration 063), the code wrote nonexistent `scenes` columns and diffed an empty field, and matching by position-based scene numbers would have shifted breakdowns. Migration applied, deployed as ebc582a and confirmed working with a real revision.
 - **2026-11-19 (page-load merge and deploy):** Merged `perf/page-load-audit` to `main` (a4eca72) and pushed. Vercel auto-deployed production; the live bundle matches the one Lighthouse measured. Railway: `/health` 200 throughout, CORS fine, but the new image was not confirmed running (see Next steps 1).

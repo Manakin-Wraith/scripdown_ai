@@ -7,7 +7,7 @@ total_story_days stay correct.
 
 The backend uses the Supabase service-role client (RLS bypassed), so every
 endpoint authorizes the caller against the target script at the app layer via
-script_access() — the same owner-or-member gate the report blueprint uses.
+script_access(): view access to read, edit access to change anything.
 Segment-scoped routes resolve the script server-side from the segment row
 rather than trusting a client-supplied script_id. See
 docs/superpowers/specs/2026-07-14-timeline-segments-design.md
@@ -24,9 +24,9 @@ segment_bp = Blueprint('segments', __name__)
 VALID_TYPES = {'FLASHBACK', 'DREAM', 'FANTASY', 'MONTAGE', 'TITLE_CARD'}
 
 
-def _check_script(script_id):
-    """Guard: None if the current user may access script_id, else an error response."""
-    status = script_access(db.client, script_id, get_user_id())
+def _check_script(script_id, min_role='member'):
+    """Guard: None if the current user holds min_role on script_id, else an error response."""
+    status = script_access(db.client, script_id, get_user_id(), min_role)
     if status == 'not_found':
         return jsonify({'error': 'Script not found'}), 404
     if status == 'forbidden':
@@ -35,7 +35,7 @@ def _check_script(script_id):
 
 
 def _load_segment_or_error(segment_id):
-    """Return (segment, None) if it exists and the user may access its script,
+    """Return (segment, None) if it exists and the user may edit its script,
     else (None, error_response)."""
     segment = db.get_timeline_segment(segment_id)
     if not segment:
@@ -49,7 +49,7 @@ def _load_segment_or_error(segment_id):
 @segment_bp.route('/api/scripts/<script_id>/segments', methods=['GET'])
 @require_auth
 def list_segments(script_id):
-    denied = _check_script(script_id)
+    denied = _check_script(script_id, 'viewer')
     if denied:
         return denied
     segments = db.get_timeline_segments(script_id)

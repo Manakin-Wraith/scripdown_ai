@@ -17,7 +17,7 @@ ROLE_RANK = {'viewer': 1, 'member': 2, 'admin': 3, 'owner': 4}
 SCRIPT_NOT_FOUND = object()
 
 
-def get_script_role(script_id, user_id):
+def get_script_role(script_id, user_id, client=None):
     """Return the caller's effective role on a script.
 
     Sources, highest role wins:
@@ -31,7 +31,7 @@ def get_script_role(script_id, user_id):
     if not script_id or not user_id:
         return None
 
-    supabase = get_supabase_admin()
+    supabase = client or get_supabase_admin()
     script = (supabase.table('scripts')
               .select('user_id, production_id').eq('id', script_id).limit(1).execute())
     if not script.data:
