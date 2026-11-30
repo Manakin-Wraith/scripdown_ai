@@ -28,8 +28,9 @@ const CallSheetEditor = ({ dayId, dayNumber, productionId, scriptId, onClose }) 
     // Sequencing matters here: production_id isn't known until the call
     // sheet itself has loaded, so the crew/location fetches (keyed off it)
     // run AFTER that resolves rather than in the same Promise.all batch.
+    // `loading` is only true for the first load: reloading after an edit keeps
+    // the sheet mounted so the modal doesn't jump back to the top.
     const load = useCallback(async () => {
-        setLoading(true);
         setLoadError(null);
         try {
             let full;
@@ -223,13 +224,22 @@ const CallSheetEditor = ({ dayId, dayNumber, productionId, scriptId, onClose }) 
                 );
             case 'day_info':
                 return <DayFieldsPanel callSheet={callSheet} section="day_info" onPatch={patchCallSheet} />;
-            case 'locations':
+            case 'locations': {
+                const added = new Set((callSheet.locations || []).map((row) => row.location_id));
+                const available = locationOptions.filter((l) => !added.has(l.id));
                 return (
                     <>
-                        <select defaultValue="" onChange={(e) => addLocationRow(e.target.value)}>
-                            <option value="" disabled>Add a location…</option>
-                            {locationOptions.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                        <select defaultValue="" disabled={!available.length}
+                                onChange={(e) => { addLocationRow(e.target.value); e.target.value = ''; }}>
+                            <option value="" disabled>
+                                {available.length ? 'Add a location…' : 'No more locations to add'}
+                            </option>
+                            {available.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                         </select>
+                        <p className="cs-note">
+                            Only locations linked to this production are listed. To add another, open the
+                            production&rsquo;s Locations tab and choose &ldquo;Link a location&rdquo;.
+                        </p>
                         <ul className="cs-roster-list">
                             {(callSheet.locations || []).map((row) => (
                                 <li key={row.id}>
@@ -240,6 +250,7 @@ const CallSheetEditor = ({ dayId, dayNumber, productionId, scriptId, onClose }) 
                         </ul>
                     </>
                 );
+            }
             case 'scenes': {
                 const hasSceneColumns = template.scene_columns.some((c) => canSeeSensitive || !c.sensitive);
                 return (
@@ -272,7 +283,7 @@ const CallSheetEditor = ({ dayId, dayNumber, productionId, scriptId, onClose }) 
             case 'cast':
                 return (
                     <>
-                        <select defaultValue="" onChange={(e) => addCastRow(e.target.value)}>
+                        <select defaultValue="" onChange={(e) => { addCastRow(e.target.value); e.target.value = ''; }}>
                             <option value="" disabled>Add a cast member…</option>
                             {castOptions.map((c) => (
                                 <option key={c.id} value={c.id}>{c.character_name} — {c.actor_name || 'unbooked'}</option>
@@ -288,7 +299,7 @@ const CallSheetEditor = ({ dayId, dayNumber, productionId, scriptId, onClose }) 
             case 'crew':
                 return (
                     <>
-                        <select defaultValue="" onChange={(e) => addCrewRow(e.target.value)}>
+                        <select defaultValue="" onChange={(e) => { addCrewRow(e.target.value); e.target.value = ''; }}>
                             <option value="" disabled>Add a crew member…</option>
                             {crewOptions.map((c) => <option key={c.id} value={c.id}>{c.contact?.name} — {c.role}</option>)}
                         </select>

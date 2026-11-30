@@ -394,6 +394,19 @@ def test_add_location_not_linked_to_production_is_rejected(monkeypatch):
     assert store["call_sheet_locations"] == []
 
 
+def test_add_location_already_on_sheet_returns_exists(monkeypatch):
+    store = _store(
+        call_sheets=[{"id": "cs1", "production_id": "p1", "shooting_day_id": "d1", "status": "draft"}],
+        locations=[{"id": "l1", "name": "Warehouse"}],
+        production_locations=[{"id": "pl1", "production_id": "p1", "location_id": "l1"}],
+        call_sheet_locations=[{"id": "csl1", "call_sheet_id": "cs1", "location_id": "l1", "is_primary": True}],
+    )
+    _patch(monkeypatch, store)
+    assert svc.add_location("cs1", "l1", is_primary=True) == "exists"
+    assert len(store["call_sheet_locations"]) == 1
+    assert store["call_sheet_locations"][0]["is_primary"] is True
+
+
 def test_add_second_primary_demotes_first(monkeypatch):
     store = _store(
         call_sheets=[{"id": "cs1", "production_id": "p1", "shooting_day_id": "d1", "status": "draft"}],

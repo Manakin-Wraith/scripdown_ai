@@ -4,6 +4,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-11-30)
 
+- **Call sheet location fix (2026-11-30).** The picker only listed linked locations without saying so, and re-adding a location failed with a generic error. Now it explains where to link, hides locations already on the sheet, and returns a clear 409. The editor also no longer reloads to the top after each change. Call sheet tests: 192 pass; frontend builds; not clicked through in a browser.
 - **Client testing is under way; today's fixes are live (2026-11-30, e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
 - **Schedule stripboard saves with a Save button.** Migration 064 applied. Clicked through against a stand-in backend only; no real save has reached the database yet.
 - **Reports work for production members, and generation is confirmed live.** Download now saves a PDF (button not yet clicked in a browser). Omitted scenes are left out of new reports; reports saved before the fix keep them until regenerated.
@@ -93,6 +94,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 - **Slow page loads, frontend** (shipped 2026-11-19) — code splitting, scoped `get_scenes`, compression merged as a4eca72; Lighthouse 84 to 99, LCP 4.5 s to 2.0 s; production serves the split bundle
 
 ## Changelog
+
+- **2026-11-30 (call sheet locations):** picker hides added locations and says where to link new ones; duplicate add returns 409 instead of 500; edits no longer remount the editor.
 
 - **2026-11-30 (omitted scenes):** The omitted filter only ran when a report had filters. It now always runs, including filter choices and preview counts.
 - **2026-11-30 (report PDF):** Download called the print view; it now fetches `/pdf`. WeasyPrint ignores flex `gap` and shrank the breakdown labels, so those styles use margins and table cells.

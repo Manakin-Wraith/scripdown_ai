@@ -355,6 +355,20 @@ def test_viewer_cannot_patch_crew_call_time(monkeypatch):
 # --- Finding 4: add_location must validate the location is linked to the
 # call sheet's production ----------------------------------------------
 
+def test_add_location_twice_is_409(monkeypatch):
+    store = _store(
+        productions=[{"id": "p1", "owner_id": DEV_USER_ID}],
+        call_sheets=[{"id": "cs1", "production_id": "p1", "shooting_day_id": "d1", "status": "draft"}],
+        locations=[{"id": "l1", "name": "Warehouse"}],
+        production_locations=[{"id": "pl1", "production_id": "p1", "location_id": "l1"}],
+        call_sheet_locations=[{"id": "csl1", "call_sheet_id": "cs1", "location_id": "l1"}],
+    )
+    _patch(monkeypatch, store)
+    resp = _client().post("/api/call-sheets/cs1/locations", json={"location_id": "l1"})
+    assert resp.status_code == 409
+    assert "already on this call sheet" in resp.get_json()["error"]
+
+
 def test_add_location_not_linked_to_production_is_400(monkeypatch):
     store = _store(
         productions=[{"id": "p1", "owner_id": DEV_USER_ID}],

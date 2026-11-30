@@ -184,6 +184,8 @@ def add_call_sheet_location(call_sheet_id):
         return jsonify({"error": "Call sheet not found"}), 404
     if result == "cross_production":
         return jsonify({"error": "That location is not part of this production"}), 400
+    if result == "exists":
+        return jsonify({"error": "That location is already on this call sheet"}), 409
     return jsonify({"location": result}), 201
 
 

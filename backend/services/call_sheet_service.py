@@ -461,6 +461,11 @@ def add_location(call_sheet_id, location_id, is_primary=False):
                 .limit(1).execute())
     if not link_res.data:
         return "cross_production"
+    dup = (supabase.table("call_sheet_locations").select("id")
+           .eq("call_sheet_id", call_sheet_id).eq("location_id", location_id)
+           .limit(1).execute())
+    if dup.data:
+        return "exists"
     if is_primary:
         (supabase.table("call_sheet_locations").update({"is_primary": False})
          .eq("call_sheet_id", call_sheet_id).execute())
