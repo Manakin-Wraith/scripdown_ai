@@ -21,6 +21,8 @@
 ### 4. Interactive Scheduling
 - **Zoomable Stripboard:** A highly responsive, drag-and-drop stripboard with three semantic zoom levels (Micro, Normal, Detailed). 
 - **Grouping & Filtering:** Filter the stripboard by INT/EXT, Time of Day, or group strips by Location or Story Day.
+- **Shooting Schedule Board:** Arrange scenes into shooting days by drag and drop. Moves stay on screen until you press Save, which writes them together; Discard undoes them, and Save is refused if someone else changed the schedule in the meantime.
+- **Reports:** Generate breakdowns and schedule reports, print them or download them as PDF. Omitted scenes are left out.
 
 ### 5. Team Collaboration & Workspaces
 - **Department Silos:** Invite crew members to specific departments (Camera, Wardrobe, Locations, etc.) with dedicated workspaces.

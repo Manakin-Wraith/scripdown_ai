@@ -4,29 +4,27 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-11-30)
 
-- **Omitted scenes are left out of new reports (2026-11-30).** Reports saved earlier keep their old contents until regenerated.
-- **Report Download now saves a PDF file (2026-11-30).** It used to open the print view. PDF header and breakdown-label spacing fixed too.
-- **Linking the first location or crew contact to a production works again (2026-11-30).** The picker failed with a database error whenever nothing was attached yet.
-- **Report access fixed for production members (2026-11-30).** Anyone added through a production, not invited to the script itself, was refused every report. Report and segment routes now use the same roles as the rest of the app; segment changes need edit access.
-- **Stripboard Save button merged and pushed (2026-11-30).** Moves and reorders stay on screen until Save. Migration 064 is applied and its check passed. Not yet tried on a real schedule.
-- **Revision import works in production (2026-11-30).** Fix deployed as ebc582a with migration 063; confirmed working by a real revision import.
-- **Page-load fixes merged to `main` (a4eca72) and pushed (2026-11-19).** Frontend is live on Vercel: production serves the split bundle (Supabase preconnect in the page, only the react and supabase chunks preloaded, `profile_pic.png` 107 KB); preview and production bundle hashes are identical, so the Lighthouse numbers describe live code. Lighthouse (mobile, login page, median of 3): score 84 to 99, LCP 4.5 s to 2.0 s, FCP 1.2 s to 0.8 s, script transfer 629 KB to 145 KB. **Backend on Railway is unconfirmed:** `/health` stayed 200 for 7.5 minutes and CORS works for app.slateone.studio, but no restart was seen, and gzip, gthread and the `get_scenes` fix can't be seen without an authenticated request. Logged-in pages and API response times are not yet measured.
+- **Client testing is under way; today's fixes are live (2026-11-30, e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
+- **Schedule stripboard saves with a Save button.** Migration 064 applied. Clicked through against a stand-in backend only; no real save has reached the database yet.
+- **Reports work for production members, and generation is confirmed live.** Download now saves a PDF (button not yet clicked in a browser). Omitted scenes are left out of new reports; reports saved before the fix keep them until regenerated.
+- **Linking locations to a production works.** A first location was linked in production on 2026-11-30. The same fix covers the first crew contact.
+- **Revision import works in production.** ebc582a, migration 063; confirmed by a real revision import.
+- **Page-load fixes are live.** Frontend Lighthouse (mobile, login page): score 84 to 99, LCP 4.5 s to 2.0 s. The backend half is deployed, since later builds from `main` are running; logged-in pages and API response times are still not measured.
 - **Checkout is live.** PayFast live credentials are set and outbound checkout is verified (2026-08-27). The inbound payment notification (ITN) has not been exercised on a real transaction yet. Renewals and cancellations are handled by hand while volume is low.
 - **Production-first navigation, Phase 1, is on `main` and live on Vercel (2026-11-10).** Production tabs are URLs, the top bar is Productions, Scripts, Contacts and Locations, and the production Overview is a dashboard. Verified by tests and build only; never clicked through in a browser.
 - **Cast tab now lives inside the production page (2026-11-10).** Cast is still stored per script, so the same actor on two scripts is two unrelated rows. Also verified by tests and build only.
 - **Character rename shipped (2026-11-11).** Known gaps: no Rename in the Characters view, writes are not atomic, and merge may not repoint existing aliases.
 - **Production data model is in place:** productions, crew and contacts, members with permissions, locations, call sheets with per-production templates, and production-level script access (all shipped Aug to Sept 2026).
-- **Known problem:** pages are loading slower than usual (logged 2026-11-10). Fixes shipped; logged-in pages and API response times still need measuring.
-- **Deploy:** frontend on Vercel, backend on Railway, both from `main`. The latest check on `main` (merge of `docs/character-rename`, 2026-11-11) passed on both.
+- **Deploy:** frontend on Vercel, backend on Railway, both from `main`. Two Railway services deploy from this repo.
 
 ## Next steps
 
-1. **Test the stripboard Save button live:** several drags, one Save, reload; also the changed-in-another-tab message.
-2. **Confirm the page-load backend is live on Railway.** In a logged-in tab, open the network tab and check the `/api/scripts/<id>/scenes` response headers: `content-encoding: gzip` means the new backend is running. If it is missing, check the Railway deploy logs for a build failure; the likely cause is the `Flask-Compress==1.15` pin failing to install. Then remove `CORS_EXTRA_ORIGINS` from Railway (preview testing is done); the preview share link expires about 08:37 on 2026-11-20 and can be revoked sooner.
-3. **Finish slow page loads.** Measure `/api/scripts/:id/scenes` before and after (needs an auth token) and watch the gthread workers on Railway. Remaining from the audit: Supabase advisors and index review, `select('*')` trimming, `/api` caching headers, polling backoff.
+1. **Finish testing today's fixes on real data:** one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
+2. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
+3. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
 4. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
-5. **Navigation Phase 2 (~3 to 5 days, frontend):** production shell with a Prep / Plan / Output / Admin sidebar, a production switcher, nested routes under `/productions/:id/...`, and one place for team management.
-6. **Character rename follow-ups:** repoint aliases on merge (unverified), make the writes atomic with a Postgres RPC, add Rename to the Characters view.
+5. **Finish slow page loads:** measure `/api/scripts/:id/scenes`, then Supabase advisors and indexes, `select('*')` trimming, caching headers, polling backoff. Remove `CORS_EXTRA_ORIGINS` from Railway.
+6. **Navigation Phase 2 (~3 to 5 days, frontend):** production shell with a Prep / Plan / Output / Admin sidebar, a production switcher, nested routes, one place for team management.
 
 ## Backlog board
 
@@ -34,10 +32,11 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
-- **Test stripboard Save live** — real schedule, two-tab conflict message
+- **Test today's fixes on real data** — schedule Save, two-tab message, PDF download, regenerated reports
+- **Expired plan still active** — check the profile; decide whether to enforce `subscription_expires_at`
 - **Schedule board load speed** — `get_shooting_days` queries once per day
 - **Revision import gaps** — viewer PDF and `scripts.full_text` stay on the old draft; edits past 5000 characters in one scene go undetected
-- **Confirm page-load backend on Railway** (by 2026-11-20) — check for gzip on `/scenes`; then remove `CORS_EXTRA_ORIGINS`, revoke preview share link
+- **Remove `CORS_EXTRA_ORIGINS`** — preview testing is done; also revoke any preview share link
 - **Page-load follow-ups** — Supabase advisors and indexes, `select('*')` trimming, `/api` caching headers, polling backoff
 - **Browser click-through of nav Phase 1 and the production Cast tab** (by 2026-11-20) — never verified by hand
 - **Navigation Phase 2** (2026-11-23 to 2026-12-01) — production shell, sidebar, switcher, nested routes
@@ -46,6 +45,9 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Next
 
+- **Schedule save follow-ups** — plain error messages, lock order, warn early about a stale restored draft
+- **PDF page breaks** — a scene's header row can be split from its details
+- **Second Railway service** — confirm whether both are needed
 - **Call sheets, next slice** — multi-script shoot days, extras from `casting_groups`, live preview in the template builder, CSV template import (brainstorm paused 2026-09-23)
 - **Auto AI scheduling, first pass** — cast availability is now a real constraint; brainstorm
 - **Cast and Casting closeout** — DOOD conflict overlay (Task 13), icon consistency
@@ -82,6 +84,11 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Shipped
 
+- **Stripboard Save button** (shipped 2026-11-30) — migration 064, 573e2ee
+- **Reports for production members** (shipped 2026-11-30) — 6295a21
+- **First location or crew link** (shipped 2026-11-30) — 05dc427
+- **Report PDF download and layout** (shipped 2026-11-30) — a7a7b7d
+- **Omitted scenes out of reports** (shipped 2026-11-30) — e639073
 - **Revision import fix** (shipped 2026-11-30) — ebc582a, migration 063; confirmed with a real revision
 - **Slow page loads, frontend** (shipped 2026-11-19) — code splitting, scoped `get_scenes`, compression merged as a4eca72; Lighthouse 84 to 99, LCP 4.5 s to 2.0 s; production serves the split bundle
 

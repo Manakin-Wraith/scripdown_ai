@@ -2708,6 +2708,26 @@ Known gaps, none blocking:
   same.
 - **Script viewer** still shows original dialogue cues (by design).
 
+### Schedule save follow-ups
+Save button shipped 2026-11-30
+(`docs/superpowers/specs/2026-11-30-schedule-save-button-design.md`).
+Left from the review, none blocking:
+- Save errors other than a duplicate scene return raw database text.
+- `save_schedule_layout` locks rows without `ORDER BY`, so two simultaneous
+  saves could deadlock and one would need a retry.
+- A draft restored from `sessionStorage` is only checked against the server
+  at Save; a stale one is refused then and the moves must be discarded.
+- A scene on two days loses its availability warning on both when one moves.
+- In-app links and Generate do nothing, silently, while a save is running.
+- No test for bulk-moving both copies of such a scene, or for drag index logic.
+- The board load still queries once per shooting day (`get_shooting_days`).
+
+### Access and billing gaps found 2026-11-30
+- `subscription_expires_at` is not enforced: `get_entitlement` treats any
+  Tier 2 profile with status `active` as active.
+- Production-shared contacts and locations show inside the production only;
+  the main directory pages stay private. Decided to keep that for now.
+
 ### Docs debt
 `docs/landing-faq.md` still describes the deprecated flat "$49/month"
 model.
