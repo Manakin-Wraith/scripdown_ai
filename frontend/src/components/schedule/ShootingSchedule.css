@@ -1147,14 +1147,16 @@
 .schedule-gen-wrapper { position: relative; display: inline-block; }
 .schedule-gen-menu {
     position: absolute; top: 100%; right: 0; margin-top: 4px; z-index: 50;
-    background: var(--surface, #fff); border: 1px solid var(--border, #ddd);
-    border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 200px;
+    background: var(--bg-card, #1e293b); border: 1px solid var(--border-color, #334155);
+    border-radius: 6px; box-shadow: var(--shadow-lg, 0 10px 15px rgba(0, 0, 0, 0.5));
+    min-width: 200px; overflow: hidden;
 }
 .schedule-gen-item {
     display: block; width: 100%; text-align: left; padding: 8px 12px;
     background: none; border: none; cursor: pointer; font-size: 13px;
+    color: var(--text-primary, #f8fafc);
 }
-.schedule-gen-item:hover { background: var(--surface-hover, #f3f4f6); }
+.schedule-gen-item:hover { background: var(--bg-elevated, #334155); }
 
 /* ── Unsaved changes bar ─────────────────────────────────────────────── */
 .schedule-save-bar {
