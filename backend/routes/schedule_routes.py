@@ -139,6 +139,7 @@ def get_shooting_days(schedule_id):
                 .select('*, scenes(id, scene_number, setting, location_canonical, int_ext, time_of_day, story_day, characters, page_length_eighths, scene_text, page_start, page_end, is_omitted)') \
                 .eq('shooting_day_id', day['id']) \
                 .order('sort_order', desc=False) \
+                .order('id', desc=False) \
                 .execute()
             day['scenes'] = scenes_result.data or []
 
@@ -413,6 +414,43 @@ def acknowledge_scene_conflict(day_id, scene_id):
     supabase.table('shooting_day_scenes').update(payload) \
         .eq('shooting_day_id', day_id).eq('scene_id', scene_id).execute()
     return jsonify({'success': True}), 200
+
+
+@schedule_bp.route('/api/schedules/<schedule_id>/layout', methods=['PUT'])
+@require_auth
+@require_script_role('member', resolver=from_schedule)
+def save_schedule_layout(schedule_id):
+    """
+    Save scene order and day placement for a schedule, all or nothing.
+    Body: { base: {day_id: [row_id]}, layout: {day_id: [row_id]} }
+    base is what the client loaded; if it is stale nothing is written.
+    """
+    if not supabase:
+        return jsonify({'error': 'Database not configured'}), 500
+    body = request.get_json(silent=True) or {}
+    base, layout = body.get('base'), body.get('layout')
+    if not (_is_layout(base) and _is_layout(layout)):
+        return jsonify({'error': 'base and layout required'}), 400
+    try:
+        result = supabase.rpc('save_schedule_layout', {
+            'p_schedule_id': schedule_id, 'p_base': base, 'p_layout': layout,
+        }).execute().data
+    except Exception as e:
+        if '23505' in str(e):
+            return jsonify({'error': 'A scene can only be on a day once.'}), 400
+        return jsonify({'error': str(e)}), 500
+    if result == 'conflict':
+        return jsonify({'error': 'This schedule changed since you opened it. '
+                                 'Discard your changes to load the latest.'}), 409
+    if result != 'ok':
+        return jsonify({'error': 'The saved layout does not match this schedule.'}), 400
+    return jsonify({'success': True}), 200
+
+
+def _is_layout(value):
+    return isinstance(value, dict) and all(
+        isinstance(ids, list) and all(isinstance(i, str) for i in ids)
+        for ids in value.values())
 
 
 # ============================================

@@ -2160,6 +2160,11 @@ export const moveSceneToDay = async (fromDayId, sceneId, targetDayId, targetInde
     return response.data;
 };
 
+export const saveScheduleLayout = async (scheduleId, { base, layout }) => {
+    const response = await api.put(`/api/schedules/${scheduleId}/layout`, { base, layout });
+    return response.data;
+};
+
 export const quickAddToSchedule = async (scriptId, sceneIds, scheduleId = null, shootingDayId = null) => {
     const response = await api.post(`/api/scripts/${scriptId}/schedule/quick-add`, {
         scene_ids: sceneIds,
