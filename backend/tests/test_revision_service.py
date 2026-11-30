@@ -124,50 +124,20 @@ def test_similarity_empty_strings_are_zero():
 
 
 # ---------------------------------------------------------------------------
-# match_scenes_by_header
-# ---------------------------------------------------------------------------
-
-def test_match_exact_scene_number():
-    old = [{"scene_number": "1", "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY"}]
-    new = [{"id": "n1", "scene_number": "1", "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY"}]
-    matches = rs.match_scenes_by_header(old, new)
-    assert matches["n1"] == old[0]
-
-
-def test_match_falls_back_to_fuzzy_header_similarity():
-    old = [{"scene_number": "1", "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY"}]
-    # Renumbered from 1 -> 1A but same header text, should still fuzzy-match.
-    new = [{"id": "n1", "scene_number": "1A", "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY"}]
-    matches = rs.match_scenes_by_header(old, new)
-    assert matches["n1"] == old[0]
-
-
-def test_match_returns_none_when_nothing_similar_enough():
-    old = [{"scene_number": "1", "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY"}]
-    new = [{"id": "n1", "scene_number": "9", "int_ext": "EXT", "setting": "DESERT", "time_of_day": "NIGHT"}]
-    matches = rs.match_scenes_by_header(old, new)
-    assert matches["n1"] is None
-
-
-# ---------------------------------------------------------------------------
 # compare_scene_content
 # ---------------------------------------------------------------------------
 
 def test_compare_identical_scenes_no_changes():
-    scene = {"int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY", "full_text": "Hello there."}
-    has_changes, changes = rs.compare_scene_content(scene, dict(scene))
-    assert has_changes is False
-    assert changes == []
+    scene = {"scene_text": "INT. KITCHEN - DAY\nHello there."}
+    assert rs.compare_scene_content(scene, dict(scene)) == (False, [])
 
 
 def test_compare_detects_header_and_content_changes():
-    old = {"int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY", "full_text": "Hello there."}
-    new = {"int_ext": "EXT", "setting": "GARDEN", "time_of_day": "NIGHT", "full_text": "Goodbye now."}
+    old = {"scene_text": "INT. KITCHEN - DAY\nHello there."}
+    new = {"scene_text": "EXT. GARDEN - NIGHT\nGoodbye now."}
     has_changes, changes = rs.compare_scene_content(old, new)
     assert has_changes is True
-    assert any("INT/EXT" in c for c in changes)
-    assert any("Setting changed" in c for c in changes)
-    assert any("Time changed" in c for c in changes)
+    assert any("Heading changed" in c for c in changes)
     assert any("content modified" in c.lower() for c in changes)
 
 
@@ -175,28 +145,20 @@ def test_compare_detects_header_and_content_changes():
 # diff_script_versions
 # ---------------------------------------------------------------------------
 
+def _new_scene(number, setting="KITCHEN", text="Some dialogue happens here today."):
+    """A freshly-parsed scene record — no id key, same as the extractors."""
+    return {
+        "scene_number": number,
+        "int_ext": "INT",
+        "setting": setting,
+        "time_of_day": "DAY",
+        "scene_text": f"INT. {setting} - DAY\n{text}",
+    }
+
+
 def _scene(number, setting="KITCHEN", text="Some dialogue happens here today."):
     """An existing DB scene — always carries an id."""
-    return {
-        "id": f"old-{number}",
-        "scene_number": number,
-        "int_ext": "INT",
-        "setting": setting,
-        "time_of_day": "DAY",
-        "full_text": text,
-    }
-
-
-def _new_scene(number, setting="KITCHEN", text="Some dialogue happens here today."):
-    """A freshly-parsed scene from extract_scenes_from_pdf — no id key,
-    same as the real extraction pipeline produces."""
-    return {
-        "scene_number": number,
-        "int_ext": "INT",
-        "setting": setting,
-        "time_of_day": "DAY",
-        "full_text": text,
-    }
+    return {"id": f"old-{number}", **_new_scene(number, setting, text)}
 
 
 def test_diff_marks_unchanged_scene():
@@ -213,12 +175,12 @@ def test_diff_marks_modified_scene():
     diffs = rs.diff_script_versions(old, new)
     assert len(diffs) == 1
     assert diffs[0].change_type == rs.ChangeType.MODIFIED
-    assert any("Setting changed" in c for c in diffs[0].changes)
+    assert any("Heading changed" in c for c in diffs[0].changes)
 
 
 def test_diff_marks_added_scene():
     old = [_scene("1")]
-    new = [_new_scene("1"), _new_scene("2", setting="DESERT")]
+    new = [_new_scene("1"), _new_scene("2", setting="DESERT", text="Wind howls across empty dunes.")]
     diffs = rs.diff_script_versions(old, new)
     added = [d for d in diffs if d.change_type == rs.ChangeType.ADDED]
     assert len(added) == 1
@@ -226,7 +188,7 @@ def test_diff_marks_added_scene():
 
 
 def test_diff_marks_removed_scene():
-    old = [_scene("1"), _scene("2")]
+    old = [_scene("1"), _scene("2", setting="DESERT", text="Wind howls across empty dunes.")]
     new = [_new_scene("1")]
     diffs = rs.diff_script_versions(old, new)
     removed = [d for d in diffs if d.change_type == rs.ChangeType.REMOVED]
@@ -273,8 +235,8 @@ def test_apply_added_scene_inserts_row_and_history():
         change_type=rs.ChangeType.ADDED,
         scene_number="3",
         new_scene={"scene_number": "3", "int_ext": "INT", "setting": "HALL",
-                   "time_of_day": "DAY", "full_text": "text", "page_start": 1,
-                   "page_end": 1, "content_hash": "h1"},
+                   "time_of_day": "DAY", "scene_text": "text", "page_start": 1,
+                   "page_end": 1, "scene_order": 1, "analysis_status": "pending"},
     )
     stats = rs.apply_revision_changes(client, "s1", "v1", [diff], [])
     assert stats["added"] == 1
@@ -293,7 +255,7 @@ def test_apply_modified_scene_updates_row_bumps_revision_and_records_previous():
     client = FakeClient()
     client.store["scenes"] = [
         {"id": "sc1", "script_id": "s1", "int_ext": "INT", "setting": "KITCHEN",
-         "time_of_day": "DAY", "full_text": "old text", "content_hash": "old",
+         "time_of_day": "DAY", "scene_text": "old text",
          "revision_number": 1},
     ]
     diff = rs.SceneDiff(
@@ -301,8 +263,8 @@ def test_apply_modified_scene_updates_row_bumps_revision_and_records_previous():
         scene_number="1",
         old_scene=client.store["scenes"][0],
         new_scene={"int_ext": "INT", "setting": "GARDEN", "time_of_day": "DAY",
-                   "full_text": "new text", "page_start": 1, "page_end": 2,
-                   "content_hash": "new"},
+                   "scene_text": "new text", "page_start": 1, "page_end": 2,
+                   "scene_order": 1, "analysis_status": "pending"},
     )
     stats = rs.apply_revision_changes(client, "s1", "v1", [diff], [])
     assert stats["modified"] == 1
@@ -388,36 +350,6 @@ def test_get_version_diff_returns_empty_for_missing_version():
 
 
 # ---------------------------------------------------------------------------
-# extract_scenes_from_pdf
-# ---------------------------------------------------------------------------
-
-def test_extract_scenes_from_pdf_groups_pages_into_scenes(monkeypatch):
-    from services.extraction_pipeline import PageData
-
-    pages = [
-        PageData(page_number=1, text="INT. KITCHEN - DAY\nAction here.",
-                 content_hash="h1", has_scene_header=True,
-                 scene_headers=[{"scene_number": "1", "int_ext": "INT",
-                                 "setting": "KITCHEN", "time_of_day": "DAY"}]),
-        PageData(page_number=2, text="More action.", content_hash="h2"),
-        PageData(page_number=3, text="EXT. GARDEN - NIGHT\nOutside now.",
-                 content_hash="h3", has_scene_header=True,
-                 scene_headers=[{"scene_number": "2", "int_ext": "EXT",
-                                 "setting": "GARDEN", "time_of_day": "NIGHT"}]),
-    ]
-    monkeypatch.setattr(rs, "parse_pdf_with_pages", lambda path: (pages, "full text"))
-
-    scenes = rs.extract_scenes_from_pdf("fake.pdf")
-
-    assert [s["scene_number"] for s in scenes] == ["1", "2"]
-    assert scenes[0]["page_start"] == 1
-    assert scenes[0]["page_end"] == 2
-    assert scenes[1]["page_start"] == 3
-    assert scenes[1]["page_end"] == 3
-    assert scenes[1]["content_hash"]
-
-
-# ---------------------------------------------------------------------------
 # extract_scenes_from_fdx
 # ---------------------------------------------------------------------------
 
@@ -446,11 +378,11 @@ def test_extract_scenes_from_fdx_maps_parsed_scenes_to_pdf_shape(monkeypatch):
     scenes = rs.extract_scenes_from_fdx("fake.fdx")
 
     assert [s["scene_number"] for s in scenes] == ["1", "2"]
-    assert scenes[0]["full_text"] == "INT. KITCHEN - DAY\nAction here."
+    assert scenes[0]["scene_text"] == "INT. KITCHEN - DAY\nAction here."
     assert scenes[0]["setting"] == "KITCHEN"
     assert scenes[1]["page_start"] == 2
     assert scenes[1]["page_end"] == 3
-    assert scenes[1]["content_hash"] == "h2"
+    assert scenes[1]["scene_order"] == 2
 
 
 def test_extract_scenes_from_fdx_feeds_diff_script_versions_like_pdf(monkeypatch):
@@ -464,7 +396,7 @@ def test_extract_scenes_from_fdx_feeds_diff_script_versions_like_pdf(monkeypatch
         scene_number_original="1", scene_order=1, int_ext="INT",
         setting="GARDEN", time_of_day="DAY", page_start=1, page_end=1,
         text_start=0, text_end=10, content_hash="h1",
-        scene_text="Some dialogue happens here today.", parse_method="fdx",
+        scene_text="INT. GARDEN - DAY\nSome dialogue happens here today.", parse_method="fdx",
     )]
     monkeypatch.setattr(
         rs, "parse_fdx_upload",
@@ -476,4 +408,4 @@ def test_extract_scenes_from_fdx_feeds_diff_script_versions_like_pdf(monkeypatch
 
     assert len(diffs) == 1
     assert diffs[0].change_type == rs.ChangeType.MODIFIED
-    assert any("Setting changed" in c for c in diffs[0].changes)
+    assert any("Heading changed" in c for c in diffs[0].changes)

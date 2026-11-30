@@ -165,11 +165,14 @@ def test_import_revision_preview_mode_does_not_write(monkeypatch):
     _as_role(monkeypatch, "member")
     monkeypatch.setattr(sr, "supabase", FakeSupabase(scenes=[
         {"id": "sc1", "script_id": "s1", "scene_number": "1",
-         "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY"},
+         "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY",
+         "scene_text": "INT. KITCHEN - DAY"},
     ]))
     monkeypatch.setattr(rs, "extract_scenes_from_pdf", lambda path: [
-        {"scene_number": "1", "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY"},
-        {"scene_number": "2", "int_ext": "EXT", "setting": "DESERT", "time_of_day": "NIGHT"},
+        {"scene_number": "1", "int_ext": "INT", "setting": "KITCHEN", "time_of_day": "DAY",
+         "scene_text": "INT. KITCHEN - DAY"},
+        {"scene_number": "2", "int_ext": "EXT", "setting": "DESERT", "time_of_day": "NIGHT",
+         "scene_text": "EXT. DESERT - NIGHT"},
     ])
 
     applied = {"called": False}

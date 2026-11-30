@@ -70,5 +70,6 @@ At the end of every work session, update `docs/STATUS.md`. A dashboard reads it 
 - `## Current state (YYYY-MM-DD)`: the first bullet is a one-line headline of where things stand.
 - `## Next steps`: a numbered list, most important first (the top 3 are shown).
 - `## Backlog board`: `### Now`, `### Next`, `### Later`, `### Deferred`, one line per item as `- **Title** — short note`. Move lines between columns as work changes. Optionally add `(2026-12-01 to 2026-12-15)` for a dated bar or `(by 2026-12-01)` for a milestone to a line.
+- Shipped work: when an item is finished, move its line out of `### Now` into a `### Shipped` column (add it after `### Deferred`) and put `(shipped YYYY-MM-DD)` on it, for example `- **Slow page loads, frontend** (shipped 2026-11-19) — merged abc1234`. Do not leave finished work in Now. If part of it is still open, leave a separate Now line for the rest. The dashboard shows shipped items on the roadmap, in Today's plan and in the daily note.
 - Changelog: add a dated line starting `- **YYYY-MM-DD (topic):**` under `## Changelog`. Long-form entries for each backlog item live in `docs/BACKLOG.md`; keep `STATUS.md` short.
 - Commit `docs/STATUS.md` together with the code it describes.

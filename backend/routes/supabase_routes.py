@@ -766,7 +766,7 @@ def create_scenes_from_parsed(script_id, parsed_scenes, full_text, pages_data, p
     """Build scene + scene_candidate records from ParsedScene objects and
     batch-insert them. Shared by the PDF (grammar/regex) and FDX paths.
     Returns (scenes_created, parse_meta)."""
-    from utils.scene_calculations import calculate_eighths_from_content, calculate_eighths_from_pages
+    from services.scene_records import build_scene_record
 
     parse_method = parse_meta.get("parse_method", "grammar")
 
@@ -774,57 +774,10 @@ def create_scenes_from_parsed(script_id, parsed_scenes, full_text, pages_data, p
     scene_records = []
     candidate_records = []
 
-    for idx, ps in enumerate(parsed_scenes):
-        # Use scene text from parser (correct text source) with fallback
-        scene_text = ps.scene_text or (full_text[ps.text_start:ps.text_end] if ps.text_start >= 0 else '')
-
-        # Calculate scene length in eighths. Prefer an authoritative length
-        # supplied by the parser (e.g. Final Draft's own paginated length);
-        # otherwise estimate from content, then page range.
-        if getattr(ps, 'length_eighths', None):
-            page_length_eighths = ps.length_eighths
-        elif scene_text and len(scene_text.strip()) > 50:
-            page_length_eighths = calculate_eighths_from_content(scene_text)
-        elif ps.page_start and ps.page_end:
-            page_length_eighths = calculate_eighths_from_pages(ps.page_start, ps.page_end)
-        else:
-            page_length_eighths = 8
-
-        # Parse location hierarchy into parent/specific
-        loc_parent = ps.location_hierarchy[0] if ps.location_hierarchy else None
-        loc_specific = ps.location_hierarchy[-1] if len(ps.location_hierarchy) > 1 else None
-
-        # Normalize the setting at ingestion so casing/whitespace/quote variants
-        # (villa / viLLA / VILLA) never diverge into duplicate locations.
-        canon_setting = canonicalize_setting(ps.setting)
-
-        scene_records.append({
-            'script_id': script_id,
-            'scene_number': ps.scene_number_original,
-            'scene_order': ps.scene_order,
-            'int_ext': ps.int_ext,
-            'setting': canon_setting,
-            'time_of_day': ps.time_of_day,
-            'scene_text': scene_text[:5000],
-            'text_start': ps.text_start,
-            'text_end': ps.text_end,
-            'page_start': ps.page_start,
-            'page_end': ps.page_end,
-            'page_length_eighths': page_length_eighths,
-            'is_manual': False,
-            'analysis_status': 'pending',
-            # ScreenPy enrichments
-            'location_parent': loc_parent,
-            'location_specific': loc_specific,
-            'location_hierarchy': ps.location_hierarchy,
-            'location_canonical': derive_base_place(
-                canon_setting, ps.int_ext, ps.time_of_day, ps.location_hierarchy
-            ),
-            'shot_type': ps.shot_type,
-            'speakers': list(ps.speakers.keys()) if ps.speakers else [],
-            'transitions': ps.transitions or [],
-            'parse_method': ps.parse_method or 'grammar',
-        })
+    for ps in parsed_scenes:
+        record = build_scene_record(ps, full_text)
+        canon_setting = record['setting']
+        scene_records.append({'script_id': script_id, **record})
 
         candidate_records.append({
             'script_id': script_id,
@@ -4616,7 +4569,10 @@ def import_revision(script_id):
 
         try:
             # Extract scenes from the new revision
-            new_scenes = extract_scenes_from_fdx(tmp_path) if is_fdx else extract_scenes_from_pdf(tmp_path)
+            try:
+                new_scenes = extract_scenes_from_fdx(tmp_path) if is_fdx else extract_scenes_from_pdf(tmp_path)
+            except ValueError as parse_err:
+                return jsonify({'error': str(parse_err)}), 400
 
             # Get existing scenes
             existing_result = supabase.table('scenes').select('*').eq(

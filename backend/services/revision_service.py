@@ -7,15 +7,15 @@ This module handles:
 3. Tracking changes and creating version history
 """
 
-import os
-import hashlib
+import re
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 from enum import Enum
 from datetime import datetime
 
-from services.extraction_pipeline import parse_pdf_with_pages, detect_scene_headers, compute_content_hash
 from services.fdx_parser import parse_fdx_upload
+from services.scene_records import build_scene_record
+from services.screenplay_parser import parse_screenplay
 
 
 class ChangeType(Enum):
@@ -73,64 +73,65 @@ def calculate_text_similarity(text1: str, text2: str) -> float:
     return len(intersection) / len(union) if union else 0.0
 
 
-def match_scenes_by_header(old_scenes: List[Dict], new_scenes: List[Dict]) -> Dict[str, Dict]:
+def _normalize(text: str) -> str:
+    return ' '.join((text or '').split())
+
+
+def _heading(scene: Dict) -> str:
+    """The heading line as written in the script. Not the `setting` column:
+    AI analysis rewrites that after upload."""
+    lines = (scene.get('scene_text') or '').strip().splitlines()
+    return _normalize(lines[0]).upper() if lines else ''
+
+
+def _match_score(old: Dict, new: Dict) -> float:
+    """How likely two scenes are the same scene. 0 means no match."""
+    old_text, new_text = _normalize(old.get('scene_text')), _normalize(new.get('scene_text'))
+    same_number = old.get('scene_number') == new.get('scene_number')
+    if old_text and old_text == new_text:
+        return 3.0 + same_number  # number only breaks ties between identical scenes
+    similarity = calculate_text_similarity(old_text, new_text)
+    same_heading = bool(_heading(old)) and _heading(old) == _heading(new)
+    if similarity >= 0.5 or (same_heading and (similarity >= 0.2 or same_number)):
+        return similarity + 0.5 * same_heading + 0.1 * same_number
+    return 0.0
+
+
+def match_scenes(old_scenes: List[Dict], new_scenes: List[Dict]) -> Dict[int, int]:
     """
-    Match scenes between old and new versions by scene header.
-    Returns a mapping of new_scene_id -> old_scene (or None if new).
+    One-to-one matching by content, best pairs first. Returns
+    {new_index: old_index}. Scene numbers can't be the key: scripts without
+    printed numbers are numbered by position, so one inserted scene shifts
+    every number after it.
     """
-    # Build lookup by scene number
-    old_by_number = {s.get('scene_number', str(i)): s for i, s in enumerate(old_scenes)}
-    
-    matches = {}
-    for new_scene in new_scenes:
-        new_number = new_scene.get('scene_number', '')
-        
-        # Try exact match first
-        if new_number in old_by_number:
-            matches[new_scene.get('id', new_number)] = old_by_number[new_number]
-        else:
-            # Try fuzzy match by header similarity
-            best_match = None
-            best_score = 0.0
-            
-            new_header = f"{new_scene.get('int_ext', '')} {new_scene.get('setting', '')} {new_scene.get('time_of_day', '')}"
-            
-            for old_scene in old_scenes:
-                old_header = f"{old_scene.get('int_ext', '')} {old_scene.get('setting', '')} {old_scene.get('time_of_day', '')}"
-                score = calculate_text_similarity(new_header, old_header)
-                
-                if score > best_score and score > 0.7:  # 70% threshold
-                    best_score = score
-                    best_match = old_scene
-            
-            matches[new_scene.get('id', new_number)] = best_match
-    
+    pairs = []
+    for n, new in enumerate(new_scenes):
+        for o, old in enumerate(old_scenes):
+            score = _match_score(old, new)
+            if score > 0:
+                pairs.append((-score, abs(n - o), n, o))
+
+    matches, used_old = {}, set()
+    for _, _, n, o in sorted(pairs):
+        if n not in matches and o not in used_old:
+            matches[n] = o
+            used_old.add(o)
     return matches
 
 
 def compare_scene_content(old_scene: Dict, new_scene: Dict) -> Tuple[bool, List[str]]:
     """
-    Compare two scenes and return whether they differ and what changed.
+    Compare two matched scenes and return whether they differ and what changed.
     """
     changes = []
-    
-    # Compare header fields
-    if old_scene.get('int_ext') != new_scene.get('int_ext'):
-        changes.append(f"INT/EXT changed: {old_scene.get('int_ext')} → {new_scene.get('int_ext')}")
-    
-    if old_scene.get('setting') != new_scene.get('setting'):
-        changes.append(f"Setting changed: {old_scene.get('setting')} → {new_scene.get('setting')}")
-    
-    if old_scene.get('time_of_day') != new_scene.get('time_of_day'):
-        changes.append(f"Time changed: {old_scene.get('time_of_day')} → {new_scene.get('time_of_day')}")
-    
-    # Compare content hash if available
-    old_hash = old_scene.get('content_hash') or compute_content_hash(old_scene.get('full_text', ''))
-    new_hash = new_scene.get('content_hash') or compute_content_hash(new_scene.get('full_text', ''))
-    
-    if old_hash != new_hash:
+    if old_scene.get('is_omitted'):
+        changes.append("Scene restored")
+
+    if _normalize(old_scene.get('scene_text')) != _normalize(new_scene.get('scene_text')):
+        if _heading(old_scene) != _heading(new_scene):
+            changes.append(f"Heading changed: {_heading(old_scene)} → {_heading(new_scene)}")
         changes.append("Scene content modified")
-    
+
     return len(changes) > 0, changes
 
 
@@ -139,153 +140,85 @@ def diff_script_versions(old_scenes: List[Dict], new_scenes: List[Dict]) -> List
     Compare two versions of a script and return a list of differences.
     
     Args:
-        old_scenes: List of scene dicts from the previous version
-        new_scenes: List of scene dicts from the new version
+        old_scenes: `scenes` rows for the script
+        new_scenes: scene records from extract_scenes_from_pdf/_fdx
     
     Returns:
         List of SceneDiff objects describing all changes
     """
     diffs = []
-    
-    # Match new scenes to old scenes
-    matches = match_scenes_by_header(old_scenes, new_scenes)
-    
-    # Track which old scenes were matched
-    matched_old_ids = set()
-    
-    for new_scene in new_scenes:
-        new_id = new_scene.get('id', new_scene.get('scene_number', ''))
-        old_scene = matches.get(new_id)
-        
+    matches = match_scenes(old_scenes, new_scenes)
+
+    for n, new_scene in enumerate(new_scenes):
+        old_scene = old_scenes[matches[n]] if n in matches else None
+
         if old_scene is None:
-            # New scene added
             diffs.append(SceneDiff(
                 change_type=ChangeType.ADDED,
                 scene_number=new_scene.get('scene_number', '?'),
                 new_scene=new_scene,
-                similarity_score=0.0,
                 changes=['New scene added']
             ))
-        else:
-            matched_old_ids.add(old_scene.get('id', old_scene.get('scene_number', '')))
-            
-            # Compare content
-            has_changes, changes = compare_scene_content(old_scene, new_scene)
-            
-            # Calculate similarity
-            old_text = old_scene.get('full_text', '')
-            new_text = new_scene.get('full_text', '')
-            similarity = calculate_text_similarity(old_text, new_text)
-            
-            if has_changes or similarity < 0.95:
-                diffs.append(SceneDiff(
-                    change_type=ChangeType.MODIFIED,
-                    scene_number=new_scene.get('scene_number', '?'),
-                    old_scene=old_scene,
-                    new_scene=new_scene,
-                    similarity_score=similarity,
-                    changes=changes if changes else ['Content modified']
-                ))
-            else:
-                diffs.append(SceneDiff(
-                    change_type=ChangeType.UNCHANGED,
-                    scene_number=new_scene.get('scene_number', '?'),
-                    old_scene=old_scene,
-                    new_scene=new_scene,
-                    similarity_score=similarity,
-                    changes=[]
-                ))
-    
-    # Find removed scenes (in old but not matched)
-    for old_scene in old_scenes:
-        old_id = old_scene.get('id', old_scene.get('scene_number', ''))
-        if old_id not in matched_old_ids:
+            continue
+
+        has_changes, changes = compare_scene_content(old_scene, new_scene)
+        diffs.append(SceneDiff(
+            change_type=ChangeType.MODIFIED if has_changes else ChangeType.UNCHANGED,
+            scene_number=new_scene.get('scene_number', '?'),
+            old_scene=old_scene,
+            new_scene=new_scene,
+            similarity_score=calculate_text_similarity(
+                old_scene.get('scene_text'), new_scene.get('scene_text')),
+            changes=changes
+        ))
+
+    # Removed: in old but not matched. Already-omitted scenes stay as they are.
+    matched_old = set(matches.values())
+    for o, old_scene in enumerate(old_scenes):
+        if o not in matched_old and not old_scene.get('is_omitted'):
             diffs.append(SceneDiff(
                 change_type=ChangeType.REMOVED,
                 scene_number=old_scene.get('scene_number', '?'),
                 old_scene=old_scene,
-                similarity_score=0.0,
                 changes=['Scene removed']
             ))
-    
-    # Sort by scene number
+
     def scene_sort_key(diff):
-        num = diff.scene_number
-        # Handle alphanumeric scene numbers like "12A"
-        match = __import__('re').match(r'(\d+)([A-Z]*)', str(num))
-        if match:
-            return (int(match.group(1)), match.group(2))
-        return (0, str(num))
-    
+        num = str(diff.scene_number)
+        match = re.match(r'(\d+)([A-Z]*)', num)
+        return (int(match.group(1)), match.group(2)) if match else (0, num)
+
     diffs.sort(key=scene_sort_key)
-    
+
     return diffs
+
+
+def _records(parsed_scenes, full_text: str = '') -> List[Dict]:
+    # Zero scenes would mark every existing scene as omitted.
+    if not parsed_scenes:
+        raise ValueError('No scenes could be detected in this file, so nothing was changed.')
+    records = []
+    for ps in parsed_scenes:
+        record = build_scene_record(ps, full_text)
+        # Offsets point into the new file's text; scripts.full_text is still the old one.
+        record['text_start'] = record['text_end'] = None
+        records.append(record)
+    return records
 
 
 def extract_scenes_from_pdf(file_path: str) -> List[Dict]:
     """
-    Extract scenes from a PDF file using the extraction pipeline.
-    Returns a list of scene dictionaries.
+    Extract scenes from a revised PDF with the same parser the upload uses, so
+    an unedited scene produces identical text.
     """
-    pages, full_text = parse_pdf_with_pages(file_path)
-    
-    scenes = []
-    current_scene = None
-    
-    for page in pages:
-        if page.scene_headers:
-            for header in page.scene_headers:
-                # Save previous scene
-                if current_scene:
-                    current_scene['page_end'] = page.page_number - 1
-                    scenes.append(current_scene)
-                
-                # Start new scene
-                current_scene = {
-                    'scene_number': header.get('scene_number', str(len(scenes) + 1)),
-                    'int_ext': header.get('int_ext', 'INT'),
-                    'setting': header.get('setting', 'UNKNOWN'),
-                    'time_of_day': header.get('time_of_day', 'DAY'),
-                    'page_start': page.page_number,
-                    'full_text': '',
-                    'content_hash': ''
-                }
-        
-        # Accumulate text for current scene
-        if current_scene:
-            current_scene['full_text'] += page.text + '\n'
-    
-    # Don't forget the last scene
-    if current_scene:
-        current_scene['page_end'] = pages[-1].page_number if pages else 1
-        current_scene['content_hash'] = compute_content_hash(current_scene['full_text'])
-        scenes.append(current_scene)
-    
-    return scenes
+    parsed_scenes, _meta = parse_screenplay(file_path, locale_codes=["en", "af"])
+    return _records(parsed_scenes)
 
 
 def extract_scenes_from_fdx(file_path: str) -> List[Dict]:
-    """
-    Extract scenes from a Final Draft .fdx file using the FDX parser.
-    Returns a list of scene dictionaries in the same shape as
-    extract_scenes_from_pdf, so diff_script_versions/apply_revision_changes
-    work identically regardless of source format.
-    """
-    _pages_data, _full_text, _metadata, parsed_scenes = parse_fdx_upload(file_path)
-
-    return [
-        {
-            'scene_number': ps.scene_number_original,
-            'int_ext': ps.int_ext,
-            'setting': ps.setting,
-            'time_of_day': ps.time_of_day,
-            'page_start': ps.page_start,
-            'page_end': ps.page_end,
-            'full_text': ps.scene_text,
-            'content_hash': ps.content_hash,
-        }
-        for ps in parsed_scenes
-    ]
+    """Same record shape as extract_scenes_from_pdf, from a Final Draft file."""
+    _pages_data, full_text, _metadata, parsed_scenes = parse_fdx_upload(file_path)
+    return _records(parsed_scenes, full_text)
 
 
 def create_version_record(supabase, script_id: str, revision_color: str,
@@ -341,100 +274,65 @@ def apply_revision_changes(supabase, script_id: str, version_id: str,
         'reanalysis_scene_ids': []
     }
 
-    for diff in diffs:
-        if diff.change_type == ChangeType.ADDED:
-            # Insert new scene
-            scene_data = {
-                'script_id': script_id,
-                'scene_number': diff.new_scene.get('scene_number'),
-                'int_ext': diff.new_scene.get('int_ext'),
-                'setting': diff.new_scene.get('setting'),
-                'time_of_day': diff.new_scene.get('time_of_day'),
-                'full_text': diff.new_scene.get('full_text', ''),
-                'page_start': diff.new_scene.get('page_start'),
-                'page_end': diff.new_scene.get('page_end'),
-                'content_hash': diff.new_scene.get('content_hash'),
-                'revision_number': 1,
-                'analysis_status': 'pending'
-            }
-            result = supabase.table('scenes').insert(scene_data).execute()
+    def record_history(scene_id, change_type, previous_data):
+        supabase.table('scene_history').insert({
+            'scene_id': scene_id,
+            'version_id': version_id,
+            'change_type': change_type,
+            'previous_data': previous_data
+        }).execute()
 
+    def position_fields(old, new):
+        # A locked (shooting script) scene keeps its number.
+        fields = {k: new.get(k) for k in ('scene_order', 'page_start', 'page_end')}
+        if not old.get('locked_scene_number'):
+            fields['scene_number'] = new.get('scene_number')
+        return fields
+
+    for diff in diffs:
+        old, new = diff.old_scene, diff.new_scene
+
+        if diff.change_type == ChangeType.ADDED:
+            result = supabase.table('scenes').insert(
+                {**new, 'script_id': script_id, 'revision_number': 1}
+            ).execute()
             if result.data:
                 new_scene_id = result.data[0]['id']
-                # Create history record
-                supabase.table('scene_history').insert({
-                    'scene_id': new_scene_id,
-                    'version_id': version_id,
-                    'change_type': 'created',
-                    'previous_data': None
-                }).execute()
+                record_history(new_scene_id, 'created', None)
                 stats['reanalysis_scene_ids'].append(new_scene_id)
-
             stats['added'] += 1
 
         elif diff.change_type == ChangeType.MODIFIED:
-            # Update existing scene
-            old_id = diff.old_scene.get('id')
-            if old_id:
-                # Store previous data for history
-                previous_data = {
-                    'int_ext': diff.old_scene.get('int_ext'),
-                    'setting': diff.old_scene.get('setting'),
-                    'time_of_day': diff.old_scene.get('time_of_day'),
-                    'full_text': diff.old_scene.get('full_text'),
-                    'content_hash': diff.old_scene.get('content_hash')
-                }
-
-                # Update scene — analysis_status reset to 'pending': the old
-                # AI breakdown was derived from full_text that no longer
-                # matches, so it must not be presented as current.
-                update_data = {
-                    'int_ext': diff.new_scene.get('int_ext'),
-                    'setting': diff.new_scene.get('setting'),
-                    'time_of_day': diff.new_scene.get('time_of_day'),
-                    'full_text': diff.new_scene.get('full_text', ''),
-                    'page_start': diff.new_scene.get('page_start'),
-                    'page_end': diff.new_scene.get('page_end'),
-                    'content_hash': diff.new_scene.get('content_hash'),
-                    'revision_number': (diff.old_scene.get('revision_number', 0) or 0) + 1,
-                    'analysis_status': 'pending'
-                }
-
-                supabase.table('scenes').update(update_data).eq('id', old_id).execute()
-
-                # Create history record
-                supabase.table('scene_history').insert({
-                    'scene_id': old_id,
-                    'version_id': version_id,
-                    'change_type': 'modified',
-                    'previous_data': previous_data
-                }).execute()
-                stats['reanalysis_scene_ids'].append(old_id)
-
+            previous_data = {k: old.get(k) for k in
+                             ('scene_number', 'int_ext', 'setting', 'time_of_day', 'scene_text')}
+            # analysis_status reset to 'pending' (from the record): the old AI
+            # breakdown was derived from text that no longer matches.
+            update_data = {k: v for k, v in new.items() if k not in ('scene_number', 'is_manual')}
+            update_data.update(position_fields(old, new))
+            update_data.update({
+                'revision_number': (old.get('revision_number') or 0) + 1,
+                'is_omitted': False,
+                'omitted_at': None,
+            })
+            supabase.table('scenes').update(update_data).eq('id', old['id']).execute()
+            record_history(old['id'], 'modified', previous_data)
+            stats['reanalysis_scene_ids'].append(old['id'])
             stats['modified'] += 1
-            
+
         elif diff.change_type == ChangeType.REMOVED:
-            # Mark scene as omitted
-            old_id = diff.old_scene.get('id')
-            if old_id:
-                supabase.table('scenes').update({
-                    'is_omitted': True,
-                    'omitted_at': datetime.utcnow().isoformat()
-                }).eq('id', old_id).execute()
-                
-                # Create history record
-                supabase.table('scene_history').insert({
-                    'scene_id': old_id,
-                    'version_id': version_id,
-                    'change_type': 'omitted',
-                    'previous_data': {'is_omitted': False}
-                }).execute()
-            
+            supabase.table('scenes').update({
+                'is_omitted': True,
+                'omitted_at': datetime.utcnow().isoformat()
+            }).eq('id', old['id']).execute()
+            record_history(old['id'], 'omitted', {'is_omitted': False})
             stats['removed'] += 1
-            
-        else:  # UNCHANGED
+
+        else:  # UNCHANGED — keep the breakdown, follow the new order and pages
+            if old and new:
+                supabase.table('scenes').update(
+                    position_fields(old, new)).eq('id', old['id']).execute()
             stats['unchanged'] += 1
-    
+
     return stats
 
 
