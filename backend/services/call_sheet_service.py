@@ -395,6 +395,11 @@ def add_crew(call_sheet_id, crew_id, call_time=None, notes=None, extra=None, can
                 .eq("id", crew_id).limit(1).execute())
     if not crew_res.data or crew_res.data[0].get("production_id") != sheet["production_id"]:
         return "cross_production"
+    dup = (supabase.table("call_sheet_crew").select("id")
+           .eq("call_sheet_id", call_sheet_id).eq("crew_id", crew_id)
+           .limit(1).execute())
+    if dup.data:
+        return "exists"
     extra = _strip_sensitive_extra(supabase, sheet, "crew_columns", extra, can_view_sensitive)
     extra_clean, _ = values.merge_values(
         {}, extra or {}, _column_types(supabase, sheet, "crew_columns"))
@@ -449,6 +454,11 @@ def add_cast(call_sheet_id, casting_id, call_time=None, status_code=None, notes=
                    .eq("id", casting_id).limit(1).execute())
     if not casting_res.data or casting_res.data[0].get("script_id") != script_id:
         return "cross_script"
+    dup = (supabase.table("call_sheet_cast").select("id")
+           .eq("call_sheet_id", call_sheet_id).eq("casting_id", casting_id)
+           .limit(1).execute())
+    if dup.data:
+        return "exists"
     extra = _strip_sensitive_extra(supabase, sheet, "cast_columns", extra, can_view_sensitive)
     extra_clean, _ = values.merge_values(
         {}, extra or {}, _column_types(supabase, sheet, "cast_columns"))

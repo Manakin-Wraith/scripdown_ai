@@ -2722,6 +2722,16 @@ Left from the review, none blocking:
 - No test for bulk-moving both copies of such a scene, or for drag index logic.
 - The board load still queries once per shooting day (`get_shooting_days`).
 
+### Call sheet follow-ups
+From a client report on 2026-11-30 (a location could not be added; fixed in
+ff5b451). Still open:
+- **The day button on the schedule is hidden until hover**, so call sheets are
+  easy to miss there. The production Call Sheet tab list covers most of this.
+- **Linking is a separate step.** The call sheet only offers locations already
+  linked to the production; there is no link action inside the editor.
+- **Looped Pictures has two entries for one place** ("Melrose House", linked,
+  and "Melrose House Museum", not linked). Their data to tidy, not a code fix.
+
 ### Access and billing gaps found 2026-11-30
 - `subscription_expires_at` is not enforced: `get_entitlement` treats any
   Tier 2 profile with status `active` as active.

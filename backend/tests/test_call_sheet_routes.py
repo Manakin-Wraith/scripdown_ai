@@ -4,6 +4,7 @@ MockTable/MockSupabase copied from tests/test_production_crew_routes.py.
 """
 import os
 import sys
+import pytest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -436,3 +437,19 @@ def test_list_production_call_sheets(monkeypatch):
     resp = _client().get("/api/productions/p1/call-sheets")
     assert resp.status_code == 200
     assert [d["day_id"] for d in resp.get_json()["days"]] == ["d1"]
+
+
+@pytest.mark.parametrize("kind, body, service_fn", [
+    ("crew", {"crew_id": "cr1"}, "add_crew"),
+    ("cast", {"casting_id": "ca1"}, "add_cast"),
+])
+def test_add_person_twice_is_409(monkeypatch, kind, body, service_fn):
+    store = _store(
+        productions=[{"id": "p1", "owner_id": DEV_USER_ID}],
+        call_sheets=[{"id": "cs1", "production_id": "p1", "shooting_day_id": "d1", "status": "draft"}],
+    )
+    _patch(monkeypatch, store)
+    monkeypatch.setattr(cs_svc, service_fn, lambda *a, **k: "exists")
+    resp = _client().post(f"/api/call-sheets/cs1/{kind}", json=body)
+    assert resp.status_code == 409
+    assert "already on this call sheet" in resp.get_json()["error"]

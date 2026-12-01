@@ -4,9 +4,9 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-11-30)
 
-- **Production Call Sheet tab now lists every shoot day.** Each shows its date and Draft, Published or Not started, and opens the editor. Backend tests: 1116 pass, 1 skipped; frontend builds; not clicked through in a browser. The schedule's Generate menu is readable again (it was white on white).
-- **Call sheet location fix (2026-11-30).** The picker only listed linked locations without saying so, and re-adding a location failed with a generic error. Now it explains where to link, hides locations already on the sheet, and returns a clear 409. The editor also no longer reloads to the top after each change. Call sheet tests: 192 pass; frontend builds; not clicked through in a browser.
-- **Client testing is under way; today's fixes are live (2026-11-30, e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
+- **Cast and crew can no longer be added to a call sheet twice.** Same fix as locations: hidden from the dropdown, and the server returns 409.
+- **Call sheet fixes are live (2026-11-30, 16b41b5), not yet clicked through in a browser.** A location can no longer be added twice, the editor stays put after edits, the production Call Sheet tab lists every shoot day with its status, and the schedule's Generate menu is readable. Backend tests: 1116 pass, 1 skipped.
+- **Client testing is under way; earlier fixes are live (2026-11-30, e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
 - **Schedule stripboard saves with a Save button.** Migration 064 applied. Clicked through against a stand-in backend only; no real save has reached the database yet.
 - **Reports work for production members, and generation is confirmed live.** Download now saves a PDF (button not yet clicked in a browser). Omitted scenes are left out of new reports; reports saved before the fix keep them until regenerated.
 - **Linking locations to a production works.** A first location was linked in production on 2026-11-30. The same fix covers the first crew contact.
@@ -21,7 +21,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Next steps
 
-1. **Finish testing today's fixes on real data:** one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
+1. **Finish testing today's fixes on real data:** the call sheet list, adding a location on Video Village Day 2, and the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
 2. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
 3. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
 4. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
@@ -34,7 +34,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
-- **Test today's fixes on real data** — schedule Save, two-tab message, PDF download, regenerated reports
+- **Test today's fixes on real data** — call sheet list and location add, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports
 - **Expired plan still active** — check the profile; decide whether to enforce `subscription_expires_at`
 - **Schedule board load speed** — `get_shooting_days` queries once per day
 - **Revision import gaps** — viewer PDF and `scripts.full_text` stay on the old draft; edits past 5000 characters in one scene go undetected
@@ -47,6 +47,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Next
 
+- **Call sheet follow-ups** — day button on the schedule is hidden until hover
 - **Schedule save follow-ups** — plain error messages, lock order, warn early about a stale restored draft
 - **PDF page breaks** — a scene's header row can be split from its details
 - **Second Railway service** — confirm whether both are needed
@@ -86,6 +87,10 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Shipped
 
+- **Cast and crew re-add on call sheets** (shipped 2026-12-01) — hidden from the dropdown, 409 from the API
+- **Call sheet location re-add and editor reload** (shipped 2026-11-30) — ff5b451
+- **Call sheet list on the production tab** (shipped 2026-11-30) — 16b41b5
+- **Generate menu contrast** (shipped 2026-11-30) — 16b41b5
 - **Stripboard Save button** (shipped 2026-11-30) — migration 064, 573e2ee
 - **Reports for production members** (shipped 2026-11-30) — 6295a21
 - **First location or crew link** (shipped 2026-11-30) — 05dc427
@@ -96,6 +101,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
+- **2026-12-01 (call sheet cast and crew):** duplicate adds hidden in the dropdowns and refused with 409, as for locations.
 - **2026-11-30 (call sheet list):** new GET `/api/productions/:id/call-sheets` and a list above the template editor. No migration. Also fixed the unreadable Generate menu.
 - **2026-11-30 (call sheet locations):** picker hides added locations and says where to link new ones; duplicate add returns 409 instead of 500; edits no longer remount the editor.
 

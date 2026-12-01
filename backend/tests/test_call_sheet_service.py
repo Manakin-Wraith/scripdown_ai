@@ -543,3 +543,25 @@ def test_list_shoot_days_returns_each_day_with_call_sheet_status(monkeypatch):
 def test_list_shoot_days_hides_scripts_the_user_cannot_open(monkeypatch):
     _patch(monkeypatch, _days_store())
     assert svc.list_shoot_days("p1", "stranger") == []
+
+
+def test_add_crew_already_on_sheet_returns_exists(monkeypatch):
+    store = _store(
+        call_sheets=[{"id": "cs1", "production_id": "p1", "shooting_day_id": "d1", "status": "draft"}],
+        production_crew=[{"id": "cr1", "production_id": "p1", "contact_id": "c1", "role": "Gaffer"}],
+        call_sheet_crew=[{"id": "csc1", "call_sheet_id": "cs1", "crew_id": "cr1"}],
+    )
+    _patch(monkeypatch, store)
+    assert svc.add_crew("cs1", "cr1") == "exists"
+    assert len(store["call_sheet_crew"]) == 1
+
+
+def test_add_cast_already_on_sheet_returns_exists(monkeypatch):
+    store = _store(
+        call_sheets=[{"id": "cs1", "production_id": "p1", "shooting_day_id": "d1", "status": "draft"}],
+        casting=[{"id": "ca1", "script_id": "s1", "character_name": "HERO"}],
+        call_sheet_cast=[{"id": "csx1", "call_sheet_id": "cs1", "casting_id": "ca1"}],
+    )
+    _patch(monkeypatch, store)
+    assert svc.add_cast("cs1", "ca1") == "exists"
+    assert len(store["call_sheet_cast"]) == 1

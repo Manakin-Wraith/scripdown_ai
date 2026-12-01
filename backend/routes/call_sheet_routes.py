@@ -108,6 +108,8 @@ def add_call_sheet_crew(call_sheet_id):
         return jsonify({"error": "Call sheet not found"}), 404
     if result == "cross_production":
         return jsonify({"error": "That crew member is not part of this production"}), 400
+    if result == "exists":
+        return jsonify({"error": "That crew member is already on this call sheet"}), 409
     return jsonify({"crew": _redact_one("crew", result)}), 201
 
 
@@ -152,6 +154,8 @@ def add_call_sheet_cast(call_sheet_id):
         return jsonify({"error": "Call sheet not found"}), 404
     if result == "cross_script":
         return jsonify({"error": "That cast member is not part of this shooting day's script"}), 400
+    if result == "exists":
+        return jsonify({"error": "That cast member is already on this call sheet"}), 409
     return jsonify({"cast": _redact_one("cast", result)}), 201
 
 

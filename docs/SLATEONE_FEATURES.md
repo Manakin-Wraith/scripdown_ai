@@ -82,6 +82,12 @@
 - Deleting a location that's still linked to a production is blocked with
   a list of where it's used.
 
+#### Call Sheets
+- **Daily call sheets:** one per shoot day, built from that day's schedule, with locations, cast and crew call times, catering and notes, a draft or published status and PDF download.
+- **Call sheet list:** the production's Call Sheet tab lists every shoot day with its date and status (Draft, Published or Not started) and opens it in place. They also open from each day on the shooting schedule.
+- **Locations on a call sheet:** only locations linked to the production (Production → Locations) can be added.
+- Per-production call sheet templates: each production has one template (Production → Call Sheet tab) controlling section visibility/order/labels, custom day fields, custom cast/crew/scene columns, department call times, boilerplate blocks and a header/key-crew block; sensitive columns are hidden from members without "See rates & phone"; days inherit the template and can override.
+
 ### 9. Exporting & Reporting
 - **Customizable Reports:** Generate 7+ standard production reports (Scene Breakdown, Day Out of Days (DOOD), Location, Props, Wardrobe, One-Liner, Full Binder).
 - **Advanced Filtering:** Filter reports across 9 dimensions (location, character, timeline code, etc.) and save custom filter presets.
@@ -108,7 +114,6 @@
 
 ### 3. Call Sheet Generation
 - Generate detailed daily Call Sheets (the "Plan") that seamlessly sync with the schedule and feed directly into the next day's DPR (the "Reality").
-- Per-production call sheet templates: each production has one template (Production → Call Sheet tab) controlling section visibility/order/labels, custom day fields, custom cast/crew/scene columns, department call times, boilerplate blocks and a header/key-crew block; sensitive columns are hidden from members without "See rates & phone"; days inherit the template and can override.
 
 ### 4. On-Set Offline Mode
 - Service worker and local database support allowing crew to log department notes and DPR data in remote locations with zero cellular service, auto-syncing when a connection is restored.

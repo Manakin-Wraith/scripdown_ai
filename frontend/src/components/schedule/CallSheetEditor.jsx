@@ -280,28 +280,39 @@ const CallSheetEditor = ({ dayId, dayNumber, productionId, scriptId, onClose }) 
                     </table>
                 );
             }
-            case 'cast':
+            case 'cast': {
+                const added = new Set((callSheet.cast || []).map((row) => row.casting_id));
+                const available = castOptions.filter((c) => !added.has(c.id));
                 return (
                     <>
-                        <select defaultValue="" onChange={(e) => { addCastRow(e.target.value); e.target.value = ''; }}>
-                            <option value="" disabled>Add a cast member…</option>
-                            {castOptions.map((c) => (
+                        <select defaultValue="" disabled={!available.length}
+                                onChange={(e) => { addCastRow(e.target.value); e.target.value = ''; }}>
+                            <option value="" disabled>
+                                {available.length ? 'Add a cast member…' : 'No more cast to add'}
+                            </option>
+                            {available.map((c) => (
                                 <option key={c.id} value={c.id}>{c.character_name} — {c.actor_name || 'unbooked'}</option>
                             ))}
                         </select>
                         {castList(castRows)}
                     </>
                 );
+            }
             case 'extras':
                 return extrasRows.length
                     ? castList(extrasRows)
                     : <p className="cs-note">Background cast added in the Cast section appear here.</p>;
-            case 'crew':
+            case 'crew': {
+                const added = new Set((callSheet.crew || []).map((row) => row.crew_id));
+                const available = crewOptions.filter((c) => !added.has(c.id));
                 return (
                     <>
-                        <select defaultValue="" onChange={(e) => { addCrewRow(e.target.value); e.target.value = ''; }}>
-                            <option value="" disabled>Add a crew member…</option>
-                            {crewOptions.map((c) => <option key={c.id} value={c.id}>{c.contact?.name} — {c.role}</option>)}
+                        <select defaultValue="" disabled={!available.length}
+                                onChange={(e) => { addCrewRow(e.target.value); e.target.value = ''; }}>
+                            <option value="" disabled>
+                                {available.length ? 'Add a crew member…' : 'No more crew to add'}
+                            </option>
+                            {available.map((c) => <option key={c.id} value={c.id}>{c.contact?.name} — {c.role}</option>)}
                         </select>
                         <ul className="cs-roster-list">
                             {(callSheet.crew || []).map((row) => (
@@ -317,6 +328,7 @@ const CallSheetEditor = ({ dayId, dayNumber, productionId, scriptId, onClose }) 
                         </ul>
                     </>
                 );
+            }
             case 'dept_calls':
                 return <DeptCallsPanel callSheet={callSheet} onPatch={patchCallSheet} />;
             case 'catering':
