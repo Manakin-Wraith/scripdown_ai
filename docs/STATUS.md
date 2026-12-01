@@ -2,11 +2,10 @@
 
 Living progress doc. Update it at the end of each work session: Current state, Next steps, the Backlog board and a dated Changelog line. Full detail for every backlog entry lives in `docs/BACKLOG.md` (the long-form file this was split from on 2026-11-18).
 
-## Current state (2026-11-30)
+## Current state (2026-12-01)
 
-- **Cast and crew can no longer be added to a call sheet twice.** Same fix as locations: hidden from the dropdown, and the server returns 409.
-- **Call sheet fixes are live (2026-11-30, 16b41b5), not yet clicked through in a browser.** A location can no longer be added twice, the editor stays put after edits, the production Call Sheet tab lists every shoot day with its status, and the schedule's Generate menu is readable. Backend tests: 1116 pass, 1 skipped.
-- **Client testing is under way; earlier fixes are live (2026-11-30, e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
+- **Call sheet fixes are live (73b9df7), not yet clicked through in a browser.** Locations, cast and crew can't be added twice, the editor stays put after edits, the production Call Sheet tab lists every shoot day with its status, and the schedule's Generate menu is readable. Backend tests: 1120 pass, 1 skipped.
+- **Client testing is under way; the 2026-11-30 fixes are live (e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
 - **Schedule stripboard saves with a Save button.** Migration 064 applied. Clicked through against a stand-in backend only; no real save has reached the database yet.
 - **Reports work for production members, and generation is confirmed live.** Download now saves a PDF (button not yet clicked in a browser). Omitted scenes are left out of new reports; reports saved before the fix keep them until regenerated.
 - **Linking locations to a production works.** A first location was linked in production on 2026-11-30. The same fix covers the first crew contact.
@@ -21,7 +20,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Next steps
 
-1. **Finish testing today's fixes on real data:** the call sheet list, adding a location on Video Village Day 2, and the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
+1. **Test the recent fixes on real data:** the call sheet list; adding a location, crew and cast on Video Village Day 2; the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
 2. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
 3. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
 4. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
@@ -34,7 +33,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
-- **Test today's fixes on real data** — call sheet list and location add, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports
+- **Test recent fixes on real data** — call sheet list and adds, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports
 - **Expired plan still active** — check the profile; decide whether to enforce `subscription_expires_at`
 - **Schedule board load speed** — `get_shooting_days` queries once per day
 - **Revision import gaps** — viewer PDF and `scripts.full_text` stay on the old draft; edits past 5000 characters in one scene go undetected
@@ -87,7 +86,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Shipped
 
-- **Cast and crew re-add on call sheets** (shipped 2026-12-01) — hidden from the dropdown, 409 from the API
+- **Cast and crew re-add on call sheets** (shipped 2026-12-01) — 73b9df7
 - **Call sheet location re-add and editor reload** (shipped 2026-11-30) — ff5b451
 - **Call sheet list on the production tab** (shipped 2026-11-30) — 16b41b5
 - **Generate menu contrast** (shipped 2026-11-30) — 16b41b5
