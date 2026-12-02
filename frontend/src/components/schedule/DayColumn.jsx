@@ -3,7 +3,8 @@ import { Trash2, FileText, Users, MapPin, CalendarDays, ClipboardList } from 'lu
 import { useConfirmDialog } from '../../context/ConfirmDialogContext';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useDroppable } from '@dnd-kit/core';
-import { removeSceneFromDay, deleteShootingDay, updateShootingDay } from '../../services/apiService';
+import { removeSceneFromDay, deleteShootingDay, updateShootingDay, getSidesStatus } from '../../services/apiService';
+import SidesButton from '../productions/SidesButton';
 import ScheduleSceneCard from './ScheduleSceneCard';
 import { UNSAVED_HINT } from './unsavedHint';
 import { formatEighths, getSceneEighths } from '../../utils/sceneUtils';
@@ -16,6 +17,17 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
     const dateInputRef = useRef(null);
     const { confirm } = useConfirmDialog();
     const toast = useToast();
+    const [sidesStatus, setSidesStatus] = useState(undefined);
+
+    // Fetched when the Sides menu opens, not on mount (one request per column otherwise).
+    const loadSidesStatus = async () => {
+        try {
+            const res = await getSidesStatus(day.id);
+            setSidesStatus(res.status);
+        } catch {
+            setSidesStatus(undefined);
+        }
+    };
 
     const scenes = (day.scenes || []).map(ds => ({
         ...ds,
@@ -144,6 +156,7 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
                 </div>
                 <div className="kanban-col-actions">
                     <span className="kanban-scene-count">{scenes.length}</span>
+                    <SidesButton dayId={day.id} status={sidesStatus} onOpen={loadSidesStatus} onChanged={loadSidesStatus} compact />
                     <button
                         className="kanban-call-sheet-btn"
                         onClick={() => onOpenCallSheet?.(day)}

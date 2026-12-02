@@ -1,0 +1,23 @@
+// Pure helpers for the Sides button. `status` is the object from
+// GET /api/shooting-days/<id>/sides/status (may be undefined until loaded).
+
+/** Badge for sides that are out of date, or null when there is nothing to flag. */
+export function sidesBadge(status) {
+  if (!status || !status.out_of_date) return null;
+  const scenes = [
+    ...(status.changed_scenes || []),
+    ...(status.added_scenes || []),
+    ...(status.removed_scenes || []),
+  ];
+  const unique = [...new Set(scenes.map(String))];
+  const label = unique.length
+    ? `Sides out of date: Sc ${unique.join(', ')}`
+    : 'Sides out of date';
+  return { label, tone: 'warn' };
+}
+
+/** Why the Sides button is disabled, or null when sides can be downloaded. */
+export function sidesDisabledReason(status) {
+  if (!status || status.available !== false) return null;
+  return status.message || 'Sides are not available for this day.';
+}
