@@ -4615,25 +4615,36 @@ def import_revision(script_id):
                 version_number = None
                 if not is_fdx:
                     version_number = next_version_number(supabase, script_id)
-                    version_pdf_path = f"{script_id}/revisions/v{version_number}.pdf"
+                    # Unique key per upload: concurrent imports never share an
+                    # object, so cleanup can never delete another import's file.
+                    version_pdf_path = (
+                        f"{script_id}/revisions/v{version_number}-{uuid.uuid4().hex}.pdf"
+                    )
                     try:
                         with open(tmp_path, 'rb') as pdf_file:
                             supabase.storage.from_('scripts').upload(
                                 version_pdf_path, pdf_file.read(),
-                                {'content-type': 'application/pdf', 'upsert': 'true'}
+                                {'content-type': 'application/pdf', 'upsert': 'false'}
                             )
                     except Exception as upload_err:
                         print(f"Error uploading revision PDF: {upload_err}")
                         return jsonify({'error': 'Could not store the revised PDF. Please try again.'}), 500
 
-                def _discard_uploaded_pdf():
-                    # Best effort: never mask the original failure.
+                def _discard_uploaded_pdf_if_unreferenced():
+                    # Invariant: a stored revision PDF is removed only when no
+                    # script_versions row points at it. Best effort: if the
+                    # lookup or the removal fails the file is left in place,
+                    # and the original failure is never masked.
                     if not version_pdf_path:
                         return
                     try:
+                        rows = supabase.table('script_versions').select('id') \
+                            .eq('pdf_path', version_pdf_path).execute()
+                        if rows.data:
+                            return
                         supabase.storage.from_('scripts').remove([version_pdf_path])
                     except Exception as rm_err:
-                        print(f"Could not remove orphaned revision PDF {version_pdf_path}: {rm_err}")
+                        print(f"Could not clean up revision PDF {version_pdf_path}: {rm_err}")
 
                 # Create version record
                 try:
@@ -4643,22 +4654,19 @@ def import_revision(script_id):
                         version_number=version_number
                     )
                 except Exception:
-                    _discard_uploaded_pdf()
+                    _discard_uploaded_pdf_if_unreferenced()
                     raise
 
                 if not version:
-                    _discard_uploaded_pdf()
+                    _discard_uploaded_pdf_if_unreferenced()
 
                 if version:
-                    # Apply changes to database
-                    try:
-                        stats = apply_revision_changes(
-                            supabase, script_id, version['id'],
-                            diffs, new_scenes
-                        )
-                    except Exception:
-                        _discard_uploaded_pdf()
-                        raise
+                    # If this raises, the version row exists and keeps
+                    # pointing at its PDF, so the file stays.
+                    stats = apply_revision_changes(
+                        supabase, script_id, version['id'],
+                        diffs, new_scenes
+                    )
 
                     # Re-queue AI analysis for exactly the scenes whose
                     # content changed. Free for now (no consume_breakdown /

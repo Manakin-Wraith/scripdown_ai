@@ -69,11 +69,14 @@ class FakeVersionsTable:
     def __init__(self, rows):
         self._rows = rows
         self._payload = None
+        self._pdf_path = None
 
     def select(self, *a, **k):
         return self
 
-    def eq(self, *a, **k):
+    def eq(self, col, val):
+        if col == 'pdf_path':
+            self._pdf_path = val
         return self
 
     def order(self, *a, **k):
@@ -91,6 +94,9 @@ class FakeVersionsTable:
             row = {"id": "v-new", **self._payload}
             self._rows.append(row)
             return type("R", (), {"data": [row]})()
+        if self._pdf_path is not None:
+            hit = [r for r in self._rows if r.get("pdf_path") == self._pdf_path]
+            return type("R", (), {"data": hit})()
         data = sorted(self._rows, key=lambda r: r["version_number"], reverse=True)
         return type("R", (), {"data": data[:1]})()
 
@@ -382,13 +388,26 @@ def test_apply_pdf_revision_uploads_pdf_and_stores_path(monkeypatch):
     assert resp.status_code == 200
     assert len(fake.uploads) == 1
     path, data, options = fake.uploads[0]
-    assert path == "s1/revisions/v3.pdf"
+    assert path.startswith("s1/revisions/v3-") and path.endswith(".pdf")
     assert data == b"%PDF-1.4 fake"
-    assert options == {"content-type": "application/pdf", "upsert": "true"}
+    assert options == {"content-type": "application/pdf", "upsert": "false"}
     assert fake.storage.buckets == ["scripts"]
     assert order == [1]  # the upload happened before the version row
-    assert resp.get_json()["version"]["pdf_path"] == "s1/revisions/v3.pdf"
-    assert fake.versions[-1]["pdf_path"] == "s1/revisions/v3.pdf"
+    assert resp.get_json()["version"]["pdf_path"] == path
+    assert fake.versions[-1]["pdf_path"] == path
+
+
+def test_each_upload_gets_a_unique_key(monkeypatch):
+    fake = FakeSupabase()
+    _real_version_flow(monkeypatch, fake)
+    for _ in range(2):
+        _client().post(
+            "/api/scripts/s1/versions/import",
+            data={**_pdf_file(), "apply_changes": "true"},
+            content_type="multipart/form-data",
+        )
+    assert len(fake.uploads) == 2
+    assert fake.uploads[0][0] != fake.uploads[1][0]
 
 
 def test_apply_fdx_revision_leaves_pdf_path_null(monkeypatch):
@@ -433,7 +452,7 @@ def test_version_row_number_matches_uploaded_path_number(monkeypatch):
         content_type="multipart/form-data",
     )
     assert resp.status_code == 200
-    assert fake.uploads[0][0] == "s1/revisions/v3.pdf"
+    assert fake.uploads[0][0].startswith("s1/revisions/v3-")
     assert fake.versions[-1]["version_number"] == 3
     assert len(calls) == 1
 
@@ -448,10 +467,11 @@ def test_orphan_pdf_removed_when_version_record_is_none(monkeypatch):
         content_type="multipart/form-data",
     )
     assert resp.status_code == 500
-    assert fake.storage.removed == [["s1/revisions/v1.pdf"]]
+    assert fake.storage.removed == [[fake.uploads[0][0]]]
 
 
-def test_orphan_pdf_removed_when_apply_changes_raises(monkeypatch):
+def test_pdf_kept_when_apply_changes_raises(monkeypatch):
+    # The version row exists and points at the PDF, so the file must stay.
     fake = FakeSupabase()
     _real_version_flow(monkeypatch, fake)
 
@@ -465,7 +485,43 @@ def test_orphan_pdf_removed_when_apply_changes_raises(monkeypatch):
     )
     assert resp.status_code == 500
     assert "apply failed" in resp.get_json()["error"]  # original error not masked
-    assert fake.storage.removed == [["s1/revisions/v1.pdf"]]
+    assert fake.storage.removed == []
+    assert fake.versions[-1]["pdf_path"] == fake.uploads[0][0]
+
+
+def test_create_raises_before_insert_removes_pdf(monkeypatch):
+    fake = FakeSupabase()
+    _real_version_flow(monkeypatch, fake)
+
+    def _boom(*a, **k):
+        raise RuntimeError("insert failed")
+    monkeypatch.setattr(rs, "create_version_record", _boom)
+    resp = _client().post(
+        "/api/scripts/s1/versions/import",
+        data={**_pdf_file(), "apply_changes": "true"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 500
+    assert fake.storage.removed == [[fake.uploads[0][0]]]
+
+
+def test_create_raises_after_insert_keeps_pdf(monkeypatch):
+    fake = FakeSupabase()
+    _real_version_flow(monkeypatch, fake)
+    real_create = rs.create_version_record
+
+    def _insert_then_raise(*a, **k):
+        real_create(*a, **k)
+        raise RuntimeError("post-insert failure")
+    monkeypatch.setattr(rs, "create_version_record", _insert_then_raise)
+    resp = _client().post(
+        "/api/scripts/s1/versions/import",
+        data={**_pdf_file(), "apply_changes": "true"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 500
+    assert fake.storage.removed == []
+    assert len(fake.versions) == 1
 
 
 def test_failed_cleanup_does_not_mask_original_error(monkeypatch):
