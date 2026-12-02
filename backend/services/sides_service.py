@@ -5,8 +5,9 @@ import logging
 import fitz  # PyMuPDF
 
 from db.supabase_client import get_supabase_admin
-from middleware.authorization import get_script_role
+from middleware.authorization import SCRIPT_NOT_FOUND, get_script_role
 from services import call_sheet_service
+from services.revision_service import is_script_owned_path
 from services.sides_pages import (
     evaluate_staleness,
     revision_label,
@@ -96,6 +97,7 @@ def _source_from_rows(script, latest):
                 f"Revision {latest['version_number']} was imported without its PDF. "
                 "Import the revised PDF again.",
             )
+        _require_owned_path(script["id"], latest["pdf_path"])
         return {
             "storage_path": latest["pdf_path"],
             "version_id": latest["id"],
@@ -108,12 +110,21 @@ def _source_from_rows(script, latest):
         path = script["file_path"]
     if not path:
         raise SidesError("source_missing", "This script has no PDF to cut sides from.")
+    _require_owned_path(script["id"], path)
     return {
         "storage_path": path,
         "version_id": None,
         "version_number": None,
         "revision_label": revision_label(None, None),
     }
+
+
+def _require_owned_path(script_id, path):
+    """Script rows are client-writable, so a stored path must sit in this
+    script's own Storage folder before the service role downloads it."""
+    if not is_script_owned_path(script_id, path):
+        logger.warning("Sides: refusing PDF path outside script %s folder: %r", script_id, path)
+        raise SidesError("source_missing", "This script's stored PDF could not be used for sides.")
 
 
 def download_source(supabase, storage_path):
@@ -203,7 +214,10 @@ def require_script_access(day_id, user_id):
     day's script (script pages are what sides expose). Raises SidesError."""
     supabase = get_supabase_admin()
     day = _load_day(supabase, day_id)
-    if not get_script_role(day["script_id"], user_id, supabase):
+    role = get_script_role(day["script_id"], user_id, supabase)
+    if role is SCRIPT_NOT_FOUND:
+        raise SidesError("not_found", "Script not found.")
+    if not role:
         raise SidesError("forbidden", "You do not have access to this script.")
 
 
@@ -241,7 +255,8 @@ def _fetch_all(make_query, order_column):
 def _scenes_by_day(supabase, days):
     """day_id -> snapshot entries for its current scenes in sort_order.
     Scenes are read by script (a short id list) and joined here. A day-scene
-    link whose scene row is gone is skipped."""
+    link whose scene row is gone, or whose scene is omitted (a revision keeps
+    an omitted scene's old page numbers), counts as off the day."""
     day_ids = [d["day_id"] for d in days]
     script_ids = list({d["script_id"] for d in days})
     links = _fetch_all(
@@ -252,7 +267,7 @@ def _scenes_by_day(supabase, days):
     )
     scenes = _fetch_all(
         lambda: supabase.table("scenes")
-        .select("id, scene_number, scene_order, revision_number, page_start, page_end")
+        .select("id, scene_number, scene_order, revision_number, page_start, page_end, is_omitted")
         .in_("script_id", script_ids),
         "id",
     )
@@ -262,7 +277,7 @@ def _scenes_by_day(supabase, days):
     links.sort(key=lambda link: (link.get("sort_order") is None, link.get("sort_order") or 0))
     for link in links:
         scene = scenes_by_id.get(link["scene_id"])
-        if scene:
+        if scene and not scene.get("is_omitted"):
             result[link["shooting_day_id"]].append(_snapshot_entry(scene))
     return result
 

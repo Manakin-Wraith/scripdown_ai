@@ -17,6 +17,16 @@ export function sidesBadge(status) {
 }
 
 /**
+ * True when "Download changed pages only" has pages to give: a scene changed or
+ * was added. Removed scenes alone leave nothing to reprint, so a full download
+ * is the way to bring the sides up to date.
+ */
+export function canDownloadChangedOnly(status) {
+  if (!status || !status.out_of_date) return false;
+  return Boolean((status.changed_scenes || []).length || (status.added_scenes || []).length);
+}
+
+/**
  * Toast text after a download: `unpaged` are scene numbers, `dropped` are page numbers.
  * Null when nothing was left out.
  */

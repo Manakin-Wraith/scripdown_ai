@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { downloadSides } from '../../services/apiService';
 import { useToast } from '../../context/ToastContext';
-import { sidesBadge, sidesDisabledReason, downloadNotice } from './sidesStatus';
+import { sidesBadge, sidesDisabledReason, downloadNotice, canDownloadChangedOnly } from './sidesStatus';
 import './ProductionCallSheetTab.css';
 
 /**
@@ -86,7 +86,7 @@ export default function SidesButton({ dayId, status, onChanged, onOpen, compact 
                             <button type="button" role="menuitem" className="cst-sides-item" onClick={() => download(false)} autoFocus>
                                 Download all
                             </button>
-                            {badge && (
+                            {canDownloadChangedOnly(status) && (
                                 <button type="button" role="menuitem" className="cst-sides-item" onClick={() => download(true)}>
                                     Download changed pages only
                                 </button>

@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sidesBadge, sidesDisabledReason, downloadNotice } from './sidesStatus.js';
+import { sidesBadge, sidesDisabledReason, downloadNotice, canDownloadChangedOnly } from './sidesStatus.js';
+
+test('canDownloadChangedOnly needs a changed or added scene, not just a removed one', () => {
+  assert.equal(canDownloadChangedOnly(undefined), false);
+  assert.equal(canDownloadChangedOnly({ out_of_date: false, changed_scenes: [] }), false);
+  assert.equal(canDownloadChangedOnly({ out_of_date: true, removed_scenes: ['4'] }), false);
+  assert.equal(
+    canDownloadChangedOnly({ out_of_date: true, changed_scenes: [], added_scenes: [], removed_scenes: ['4'] }),
+    false,
+  );
+  assert.equal(canDownloadChangedOnly({ out_of_date: true, changed_scenes: ['15'] }), true);
+  assert.equal(canDownloadChangedOnly({ out_of_date: true, added_scenes: ['30'], removed_scenes: ['4'] }), true);
+});
 
 test('downloadNotice names unpaged scenes and dropped pages, or is null', () => {
   assert.equal(downloadNotice({ unpaged: [], dropped: [] }), null);

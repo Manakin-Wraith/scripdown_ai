@@ -531,3 +531,77 @@ def test_get_production_statuses_no_days_is_empty(use_db, monkeypatch):
     use_db(_world())
     monkeypatch.setattr(svc.call_sheet_service, "list_shoot_days", lambda p, u: [])
     assert svc.get_production_statuses("p1", "u1") == {}
+
+
+# ---- final review fixes ----
+
+def test_omitted_day_scene_is_removed_and_its_old_pages_are_not_cut(use_db):
+    db = _world(issues=[_issue(FULL_SNAPSHOT)])
+    db.store["scenes"][2]["is_omitted"] = True  # a revision omitted scene 16 (page 5)
+    use_db(db)
+
+    status = svc.get_status("d1")
+    assert status["out_of_date"] is True
+    assert status["removed_scenes"] == ["16"]
+    assert status["changed_scenes"] == [] and status["added_scenes"] == []
+
+    texts = _page_texts(svc.generate("d1", "u1")["pdf"])
+    assert [t.split("\n")[0] for t in texts] == ["PAGE 1", "PAGE 2", "PAGE 3"]
+    new_row = db.store["shooting_day_sides"][-1]
+    assert [s["scene_id"] for s in new_row["scene_snapshot"]] == ["sc1", "sc2"]
+
+    new_row["generated_at"] = "2026-12-20T10:00:00+00:00"  # the DB default in production
+    assert svc.get_status("d1")["out_of_date"] is False
+
+
+def test_all_day_scenes_omitted_is_no_pages(use_db):
+    db = _world()
+    for scene in db.store["scenes"]:
+        scene["is_omitted"] = True
+    use_db(db)
+    status = svc.get_status("d1")
+    assert status["available"] is False and status["reason"] == "no_pages"
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1")
+    assert exc.value.code == "no_pages"
+
+
+def test_production_statuses_drop_omitted_scenes_like_get_status(production_db):
+    db, _ = production_db(4)
+    next(s for s in db.store["scenes"] if s["id"] == "x4")["is_omitted"] = True
+    statuses = svc.get_production_statuses("p1", "u1")
+    assert statuses["d4"] == svc.get_status("d4")
+    assert statuses["d4"]["removed_scenes"] == ["40"]
+    assert statuses["d4"]["reason"] == "no_pages"
+
+
+@pytest.mark.parametrize("case, script_patch, versions", [
+    ("version", {}, [_version("v1", 1, "other-script/revisions/v1.pdf")]),
+    ("preview", {"preview_pdf_path": "other-script/preview.pdf"}, []),
+    ("file", {"file_path": "other-script/orig.pdf"}, []),
+    ("traversal", {"file_path": "s1/../other-script/orig.pdf"}, []),
+])
+def test_source_path_outside_the_script_folder_is_source_missing(case, script_patch, versions):
+    script = {"id": "s1", "file_path": "s1/orig.pdf", "preview_pdf_path": None, **script_patch}
+    with pytest.raises(SidesError) as exc:
+        resolve_source(_db([script], versions), "s1")
+    assert exc.value.code == "source_missing", case
+
+
+def test_require_script_access_missing_script_is_not_found(use_db, monkeypatch):
+    from middleware.authorization import SCRIPT_NOT_FOUND
+    use_db(_world())
+    monkeypatch.setattr(svc, "get_script_role", lambda *a, **k: SCRIPT_NOT_FOUND)
+    with pytest.raises(SidesError) as exc:
+        svc.require_script_access("d1", "u1")
+    assert exc.value.code == "not_found"
+
+
+def test_require_script_access_no_role_is_forbidden_and_role_passes(use_db, monkeypatch):
+    use_db(_world())
+    monkeypatch.setattr(svc, "get_script_role", lambda *a, **k: None)
+    with pytest.raises(SidesError) as exc:
+        svc.require_script_access("d1", "u1")
+    assert exc.value.code == "forbidden"
+    monkeypatch.setattr(svc, "get_script_role", lambda *a, **k: "viewer")
+    assert svc.require_script_access("d1", "u1") is None
