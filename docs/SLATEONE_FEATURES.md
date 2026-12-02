@@ -86,6 +86,12 @@
 - **Daily call sheets:** one per shoot day, built from that day's schedule, with locations, cast and crew call times, catering and notes, a draft or published status and PDF download.
 - **Call sheet list:** the production's Call Sheet tab lists every shoot day with its date and status (Draft, Published or Not started) and opens it in place. They also open from each day on the shooting schedule.
 - **Locations on a call sheet:** only locations linked to the production (Production → Locations) can be added.
+
+#### Sides
+- **Sides for a shoot day:** a Sides button on each day in the production's Call Sheet tab and on each day of the shooting schedule downloads that day's script pages as one PDF, cut from the current revision of the script, in schedule order.
+- **Scenes not shot that day are struck out:** where a page is shared with other scenes, those scenes are greyed with an X and a "NOT THIS DAY" label. Each page carries a footer stamp with the day, date, scenes and revision.
+- **Follows revisions:** importing a revised PDF stores it; sides are cut from the latest revision. A day shows "Sides out of date" when a revision changes, adds or removes its scenes, and you can reprint everything or only the changed pages. A revision imported before PDFs were stored needs its PDF imported again.
+- Anyone with call sheet edit permission and access to the script can download sides.
 - Per-production call sheet templates: each production has one template (Production → Call Sheet tab) controlling section visibility/order/labels, custom day fields, custom cast/crew/scene columns, department call times, boilerplate blocks and a header/key-crew block; sensitive columns are hidden from members without "See rates & phone"; days inherit the template and can override.
 
 ### 9. Exporting & Reporting

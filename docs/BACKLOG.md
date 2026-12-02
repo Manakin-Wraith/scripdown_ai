@@ -2743,18 +2743,22 @@ ff5b451). Still open:
 model.
 
 ### Sides — follow-ups
-Built 2026-12-02 on branch `worktree-sides` (spec `docs/superpowers/specs/2026-12-02-sides-design.md`, plan `docs/superpowers/plans/2026-12-02-sides.md`). Not merged. Migration 065 (`shooting_day_sides`, view `latest_shooting_day_sides`) is NOT applied to Supabase and must be before the backend deploys. The real-data check and a browser click-through have not been done; the frontend is verified by tests and `npm run build` only (menu placement, dark theme, clipping on the schedule column and a real download are unobserved). Backend tests last ran 1221 passed, 1 skipped, before the frontend-only Task 6.
+Shipped 2026-12-02 (PRs #10, #11, #12; spec `docs/superpowers/specs/2026-12-02-sides-design.md`, plan `docs/superpowers/plans/2026-12-02-sides.md`). Migration 065 (`shooting_day_sides`, view `latest_shooting_day_sides`) is applied. Reported working in the app by the owner on 2026-12-02. Backend tests: 1254 passed, 1 skipped.
 
-Behaviour to know: revision import stores the PDF at `{script_id}/revisions/v{n}-{uuid}.pdf`; revisions imported earlier have none, so sides return 409 `source_missing` until the revision PDF is imported again (the Video Village production has one such revision). Staleness fires only on scene-level change, not on a newer revision alone.
+How it works now: a shoot day's Sides button downloads one PDF. Each scene is located by its printed number and heading in the stored PDF (`sides_locator.py`); the scenes table's own page numbers are parser estimates and are not used. Pages are whole pages in the day's schedule order, each page once, with a footer stamp (`Day 2 · Thu 3 Dec · Sc 25, 28 · Blue rev`). On shared pages every block of a scene that is not on the day is struck out (grey wash, X, "NOT THIS DAY" label). Each download records an issue; a day shows "Sides out of date" when a revision changes, adds or removes its scenes, and the menu then offers Download all or Download changed pages only. Scenes not found in the PDF are left out and named in a notice.
+
+Behaviour to know: revision import stores the PDF at `{script_id}/revisions/v{n}-{uuid}.pdf`; revisions imported earlier have none, so sides return 409 `source_missing` until the revision PDF is imported again. Staleness fires only on scene-level change, not on a newer revision alone.
+
+Layout (to look at): the schedule day column header is cramped. "Day 1" wraps to "Day / 1", and the date, the scene-count badge and the Sides button all share one row (screenshot 2026-12-02, three day columns). Options: `white-space: nowrap` on the day title; two rows (title + date, then count + actions); turn the Sides button into an icon or fold Sides, call sheet and delete into one actions menu; wider columns. The call sheet and delete buttons are already hidden until hover, so this is also the place to settle where day actions live.
 
 Open:
 - No size cap on revision PDF upload.
 - No UNIQUE(script_id, version_number) on `script_versions`.
 - FDX revisions give no stored PDF, so sides refuse for FDX-revised scripts.
 - One script per shoot day; multi-script days will need sides updated.
-- Whole-page output; the day's scenes are not highlighted on shared pages.
+- Pages are in schedule order, so they jump around the script; a script-order or one-scene-per-page layout is not built.
+- Duplicate scene rows on Video Village (61 rows for 48 scene numbers) are a separate data problem; regenerate its breakdown.
 - Per-actor sides not built.
 - The production-wide status route sends all day ids in one URL.
 - `_load_day` runs twice per request.
-- The final whole-branch review may add more.
 

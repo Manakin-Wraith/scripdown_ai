@@ -4,7 +4,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-12-02)
 
-- **Sides are merged (e9ee2e6, PR #10) and deployed, but not yet run against real data.** Migration 065 is applied. Backend routes answer 401 without a login and the deployed frontend bundle contains the sides code. Never clicked through in a browser (menu placement, dark theme, schedule-column clipping). Backend tests: 1230 pass, 1 skipped; frontend node tests 29 pass; `npm run build` ok.
+- **Sides are live and working in the app (reported 2026-12-02).** Merged in PRs #10 (e9ee2e6), #11 (page lookup fix) and #12 (strike-out). From a shoot day you download the day's script pages cut from the current revision PDF, in schedule order, with a footer stamp and scenes not on that day struck out; sides go out of date when a revision changes the day's scenes. Open: the schedule day column header is cramped (see Next steps); the changed-pages and out-of-date flows were not exercised against a real revision change. Backend tests: 1254 pass, 1 skipped.
 - **Call sheet fixes are live (73b9df7), not yet clicked through in a browser.** Locations, cast and crew can't be added twice, the editor stays put after edits, the production Call Sheet tab lists every shoot day with its status, and the schedule's Generate menu is readable. Backend tests: 1120 pass, 1 skipped.
 - **Client testing is under way; the 2026-11-30 fixes are live (e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
 - **Schedule stripboard saves with a Save button.** Migration 064 applied. Clicked through against a stand-in backend only; no real save has reached the database yet.
@@ -21,7 +21,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Next steps
 
-1. **Click through sides on a real production:** Sides button on the Call Sheet tab and the schedule day, Download all, Changed pages only, the out-of-date badge. Re-import the Video Village revision PDF first: its existing revision has no stored PDF, so sides refuse (409 `source_missing`) until it is imported again.
+1. **Fix the schedule day header layout:** "Day 1" wraps onto two lines and the date, scene-count badge and Sides button crowd one row (screenshot 2026-12-02). See Backlog Now.
 2. **Test the recent fixes on real data:** the call sheet list; adding a location, crew and cast on Video Village Day 2; the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
 3. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
 4. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
@@ -35,6 +35,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
+- **Schedule day column header is cramped** — "Day 1" wraps to "Day / 1"; date, scene count and Sides share one row; try `white-space: nowrap` on the title, two rows (title + date, then count + actions), a Sides icon or an actions menu, wider columns
 - **Test recent fixes on real data** — call sheet list and adds, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports
 - **Expired plan still active** — check the profile; decide whether to enforce `subscription_expires_at`
 - **Schedule board load speed** — `get_shooting_days` queries once per day
@@ -90,7 +91,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Shipped
 
-- **Sides: printable script pages per shoot day** (shipped 2026-12-02) — e9ee2e6, migration 065; browser click-through and real-data check still to do
+- **Sides: printable script pages per shoot day** (shipped 2026-12-02) — PRs #10, #11, #12; page lookup from the PDF and strike-out of other scenes added after the first real download; changed-pages reprint and the out-of-date badge still to exercise on a real revision
 - **Cast and crew re-add on call sheets** (shipped 2026-12-01) — 73b9df7
 - **Call sheet location re-add and editor reload** (shipped 2026-11-30) — ff5b451
 - **Call sheet list on the production tab** (shipped 2026-11-30) — 16b41b5
@@ -108,6 +109,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 - **2026-12-02 (sides):** merged and deployed (PR #10, e9ee2e6; migration 065 applied): `sides_pages.py`, `sides_service.py`, `sides_routes.py` (per-day status, production-wide status, PDF with `changed_only`), table `shooting_day_sides` and view `latest_shooting_day_sides`. Revision import now stores the revised PDF at `{script_id}/revisions/v{n}-{uuid}.pdf` and the viewer serves it; earlier revisions have no PDF, so sides refuse (409) until re-imported. Staleness fires on scene-level change only. Sides button and menu on the Call Sheet tab and schedule day. Spec `docs/superpowers/specs/2026-12-02-sides-design.md`; detail in BACKLOG.
 - **2026-12-02 (sides page fix):** the first real download showed sides cut the wrong pages, because `scenes.page_start/page_end` are parser estimates, not PDF pages. Pages are now found by scanning the stored PDF for each scene's printed number and heading (`sides_locator.py`); scenes not found are reported and left out. Verified on Video Village Day 2 against the real database and PDF (no issue row written). Branch `fix/sides-locate-pages`.
 - **2026-12-02 (sides strike-out):** sides now strike out scenes that are not on the day (grey wash, X, "NOT THIS DAY" label) on shared pages, using per-scene page regions from `sides_locator.py`. Verified on Video Village Day 2 against the real database and PDF (rendered and viewed; no issue row written). Branch `feat/sides-strike-out`.
+- **2026-12-02 (sides in use):** sides confirmed working in the app. Layout note: the schedule day column header is cramped ("Day 1" wraps, date, count and Sides button share one row); logged as a Now item, no code change yet.
 - **2026-12-01 (call sheet cast and crew):** duplicate adds hidden in the dropdowns and refused with 409, as for locations.
 - **2026-11-30 (call sheet list):** new GET `/api/productions/:id/call-sheets` and a list above the template editor. No migration. Also fixed the unreadable Generate menu.
 - **2026-11-30 (call sheet locations):** picker hides added locations and says where to link new ones; duplicate add returns 409 instead of 500; edits no longer remount the editor.
