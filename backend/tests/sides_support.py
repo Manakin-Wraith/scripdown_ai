@@ -7,6 +7,8 @@ latest_shooting_day_sides view.
 """
 from types import SimpleNamespace
 
+import fitz
+
 
 class MockTable:
     def __init__(self, name, store, select_counts=None, max_rows=None):
@@ -127,3 +129,31 @@ class MockSupabase:
 
     def table(self, name):
         return MockTable(name, self.store, self.select_counts, self.max_rows)
+
+
+def build_script_pdf(pages):
+    """A PDF that looks like a screenplay PDF through get_text("blocks").
+
+    pages: list of item lists. An item is ('page_no', '5.'), ('heading', '13',
+    'INT. HOUSE - NIGHT') -- one block "13\\nINT. HOUSE - NIGHT\\n13" -- or
+    ('text', 'some action').
+    """
+    doc = fitz.open()
+    for items in pages:
+        page = doc.new_page()
+        y = 40
+        for item in items:
+            kind = item[0]
+            if kind == "page_no":
+                page.insert_textbox(fitz.Rect(520, y, 580, y + 14), item[1], fontsize=10)
+                y = 76
+            elif kind == "heading":
+                page.insert_textbox(fitz.Rect(46, y, 570, y + 48),
+                                    f"{item[1]}\n{item[2]}\n{item[1]}", fontsize=10)
+                y += 60
+            else:
+                page.insert_textbox(fitz.Rect(108, y, 570, y + 24), item[1], fontsize=10)
+                y += 36
+    data = doc.tobytes()
+    doc.close()
+    return data

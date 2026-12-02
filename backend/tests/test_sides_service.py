@@ -1,5 +1,6 @@
 """Tests for sides_service: source resolution, PDF cutting, download."""
 import os
+import re
 import sys
 
 import fitz
@@ -8,7 +9,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from services.sides_service import SidesError, cut_sides, download_source, resolve_source
-from sides_support import MockSupabase
+from sides_support import MockSupabase, build_script_pdf
 
 
 def _db(scripts, versions=()):
@@ -140,7 +141,18 @@ def test_download_source_empty_is_storage_error():
 
 import services.sides_service as svc  # noqa: E402
 
-SIX_PAGE_PDF = _make_pdf(6)
+# Scene 14 runs pages 1-2, scene 15 pages 3-4, scene 16 pages 5-6: each heading is
+# the first thing on its page, so the previous scene ends on the page before.
+# The scenes table's own page numbers below are deliberately different (the
+# parser's screenplay-page estimate), to prove they are never used for cutting.
+SIX_PAGE_PDF = build_script_pdf([
+    [("heading", "14", "INT. HOUSE - DAY"), ("text", "PAGE 1")],
+    [("page_no", "1."), ("text", "PAGE 2")],
+    [("page_no", "2."), ("heading", "15", "INT. HOUSE - NIGHT"), ("text", "PAGE 3")],
+    [("page_no", "3."), ("text", "PAGE 4")],
+    [("page_no", "4."), ("heading", "16", "EXT. GARDEN - DAY"), ("text", "PAGE 5")],
+    [("page_no", "5."), ("text", "PAGE 6")],
+])
 
 
 def _scene(sid, number, rev, start, end=None, script_id="s1"):
@@ -183,9 +195,8 @@ def _issue(snapshot, generated_at="2026-12-10T10:00:00+00:00", day_id="d1", vers
             "generated_at": generated_at}
 
 
-def _snap(sid, number, rev, start, end=None):
-    return {"scene_id": sid, "scene_number": number, "revision_number": rev,
-            "page_start": start, "page_end": end}
+def _snap(sid, number, rev, *_stored_pages):
+    return {"scene_id": sid, "scene_number": number, "revision_number": rev}
 
 
 FULL_SNAPSHOT = [_snap("sc1", "14", 0, 1, 2), _snap("sc2", "15", 0, 2, 3), _snap("sc3", "16", 1, 5)]
@@ -207,13 +218,19 @@ def _page_texts(pdf_bytes):
         doc.close()
 
 
+def _page_markers(pdf_bytes):
+    """['PAGE 1', 'PAGE 3', ...]: which source pages ended up in the output."""
+    return [re.search(r"PAGE \d", t).group(0) for t in _page_texts(pdf_bytes)]
+
+
 def test_generate_records_issue_with_full_day_snapshot(use_db):
     db = use_db(_world())
     result = svc.generate("d1", "u1")
 
     texts = _page_texts(result["pdf"])
-    assert [t.split("\n")[0] for t in texts] == ["PAGE 1", "PAGE 2", "PAGE 3", "PAGE 5"]
-    assert "Day 3 · Mon 14 Dec · Sc 14, 15 · Blue rev" in texts[1]
+    assert _page_markers(result["pdf"]) == [f"PAGE {i}" for i in range(1, 7)]
+    assert "Day 3 · Mon 14 Dec · Sc 14 · Blue rev" in texts[0]
+    assert "Day 3 · Mon 14 Dec · Sc 15 · Blue rev" in texts[2]
     assert result["filename"] == "Sides - Day 3 - 2026-12-14.pdf"
     assert result["unpaged_scenes"] == [] and result["dropped_pages"] == []
 
@@ -234,13 +251,35 @@ def test_generate_empty_day_raises_no_pages(use_db):
     assert db.store["shooting_day_sides"] == []
 
 
-def test_generate_all_scenes_unpaged_raises_no_pages(use_db):
+def test_generate_scenes_not_found_in_the_pdf_raise_no_pages(use_db):
     db = _world()
-    db.store["scenes"] = [_scene(s["id"], s["scene_number"], 0, None) for s in db.store["scenes"]]
+    for scene in db.store["scenes"]:
+        scene["scene_number"] = "99" + scene["scene_number"]  # printed nowhere in the PDF
     use_db(db)
     with pytest.raises(SidesError) as exc:
         svc.generate("d1", "u1")
     assert exc.value.code == "no_pages"
+    assert "could be found in the script PDF" in exc.value.message
+    assert db.store["shooting_day_sides"] == []
+
+
+def test_generate_ignores_the_scenes_tables_page_numbers(use_db):
+    db = _world()
+    for scene in db.store["scenes"]:
+        scene["page_start"], scene["page_end"] = 40, 41  # parser estimates, not PDF pages
+    use_db(db)
+    result = svc.generate("d1", "u1")
+    assert _page_markers(result["pdf"]) == [f"PAGE {i}" for i in range(1, 7)]
+    assert result["unpaged_scenes"] == []
+
+
+def test_generate_reports_a_scene_missing_from_the_pdf_and_prints_the_rest(use_db):
+    db = _world()
+    db.store["scenes"][1]["scene_number"] = "15X"  # heading not in this PDF
+    use_db(db)
+    result = svc.generate("d1", "u1")
+    assert result["unpaged_scenes"] == ["15X"]
+    assert _page_markers(result["pdf"]) == ["PAGE 1", "PAGE 2", "PAGE 5", "PAGE 6"]
 
 
 def test_generate_unknown_day_is_not_found(use_db):
@@ -258,8 +297,8 @@ def test_generate_changed_only_cuts_only_changed_scenes_pages(use_db):
     result = svc.generate("d1", "u1", changed_only=True)
 
     texts = _page_texts(result["pdf"])
-    assert len(texts) == 1
-    assert "PAGE 5" in texts[0] and "Sc 16" in texts[0]
+    assert _page_markers(result["pdf"]) == ["PAGE 5", "PAGE 6"]
+    assert all("Sc 16" in t for t in texts)
     new_row = db.store["shooting_day_sides"][-1]
     assert [s["scene_id"] for s in new_row["scene_snapshot"]] == ["sc1", "sc2", "sc3"]
     assert new_row["scene_snapshot"][2]["revision_number"] == 2
@@ -267,8 +306,8 @@ def test_generate_changed_only_cuts_only_changed_scenes_pages(use_db):
 
 def test_generate_changed_only_includes_added_scenes(use_db):
     use_db(_world(issues=[_issue(FULL_SNAPSHOT[:2])]))
-    texts = _page_texts(svc.generate("d1", "u1", changed_only=True)["pdf"])
-    assert len(texts) == 1 and "PAGE 5" in texts[0]
+    pdf = svc.generate("d1", "u1", changed_only=True)["pdf"]
+    assert _page_markers(pdf) == ["PAGE 5", "PAGE 6"]
 
 
 def test_generate_changed_only_without_changes_raises_nothing_changed(use_db):
@@ -318,22 +357,20 @@ def test_generate_source_missing_propagates(use_db):
     assert exc.value.code == "source_missing"
 
 
-def test_generate_corrupt_page_end_is_dropped_not_a_hang(use_db):
-    db = _world()
-    db.store["scenes"][2]["page_end"] = 10_000_000  # corrupt range on scene 16
-    use_db(db)
+def test_generate_stamps_without_a_date(use_db):
+    use_db(_world(shoot_date=None))
     result = svc.generate("d1", "u1")
-    assert len(_page_texts(result["pdf"])) == 5  # pages 1, 2, 3, 5, 6
-    assert result["dropped_pages"][0] == 7
+    assert "Day 3 · Sc 14 · Blue rev" in _page_texts(result["pdf"])[0]
+    assert result["filename"] == "Sides - Day 3 - undated.pdf"
 
 
-def test_generate_stamps_with_null_date_and_null_scene_number(use_db):
-    db = _world(shoot_date=None)
+def test_generate_scene_without_a_number_is_reported_not_printed(use_db):
+    db = _world()
     db.store["scenes"][0]["scene_number"] = None
     use_db(db)
     result = svc.generate("d1", "u1")
-    assert "Day 3 · Sc ? · Blue rev" in _page_texts(result["pdf"])[0]
-    assert result["filename"] == "Sides - Day 3 - undated.pdf"
+    assert result["unpaged_scenes"] == ["?"]
+    assert _page_markers(result["pdf"]) == ["PAGE 3", "PAGE 4", "PAGE 5", "PAGE 6"]
 
 
 def test_generate_date_with_time_part_is_stamped(use_db):
@@ -350,7 +387,7 @@ def test_generate_skips_day_scene_deleted_from_scenes_table(use_db):
     result = svc.generate("d1", "u1")
     snapshot = db.store["shooting_day_sides"][0]["scene_snapshot"]
     assert [s["scene_id"] for s in snapshot] == ["sc1", "sc3"]
-    assert len(_page_texts(result["pdf"])) == 3
+    assert _page_markers(result["pdf"]) == ["PAGE 1", "PAGE 2", "PAGE 5", "PAGE 6"]
 
 
 def test_get_status_never_issued_is_not_out_of_date(use_db):
@@ -358,7 +395,7 @@ def test_get_status_never_issued_is_not_out_of_date(use_db):
     assert svc.get_status("d1") == {
         "available": True, "reason": None, "message": None, "latest_issue": None,
         "out_of_date": False, "changed_scenes": [], "added_scenes": [], "removed_scenes": [],
-        "newer_version": False, "unpaged_scenes": [],
+        "newer_version": False,
     }
 
 
@@ -399,15 +436,6 @@ def test_get_status_removed_scene_row_deleted_from_scenes_table(use_db):
     status = svc.get_status("d1")
     assert status["out_of_date"] is True
     assert status["removed_scenes"] == ["15"]
-
-
-def test_get_status_reports_unpaged_scenes(use_db):
-    db = _world()
-    db.store["scenes"][1]["page_start"] = None
-    use_db(db)
-    status = svc.get_status("d1")
-    assert status["available"] is True
-    assert status["unpaged_scenes"] == ["15"]
 
 
 def test_get_status_source_missing_is_unavailable(use_db):
@@ -537,7 +565,7 @@ def test_get_production_statuses_no_days_is_empty(use_db, monkeypatch):
 
 def test_omitted_day_scene_is_removed_and_its_old_pages_are_not_cut(use_db):
     db = _world(issues=[_issue(FULL_SNAPSHOT)])
-    db.store["scenes"][2]["is_omitted"] = True  # a revision omitted scene 16 (page 5)
+    db.store["scenes"][2]["is_omitted"] = True  # a revision omitted scene 16 (pages 5-6)
     use_db(db)
 
     status = svc.get_status("d1")
@@ -545,8 +573,8 @@ def test_omitted_day_scene_is_removed_and_its_old_pages_are_not_cut(use_db):
     assert status["removed_scenes"] == ["16"]
     assert status["changed_scenes"] == [] and status["added_scenes"] == []
 
-    texts = _page_texts(svc.generate("d1", "u1")["pdf"])
-    assert [t.split("\n")[0] for t in texts] == ["PAGE 1", "PAGE 2", "PAGE 3"]
+    pdf = svc.generate("d1", "u1")["pdf"]
+    assert _page_markers(pdf) == ["PAGE 1", "PAGE 2", "PAGE 3", "PAGE 4"]  # not scene 16's pages 5-6
     new_row = db.store["shooting_day_sides"][-1]
     assert [s["scene_id"] for s in new_row["scene_snapshot"]] == ["sc1", "sc2"]
 
