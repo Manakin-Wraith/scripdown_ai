@@ -29,6 +29,9 @@ def _patch(monkeypatch, store):
     monkeypatch.setattr("middleware.auth.DEV_MODE", True)
     monkeypatch.setattr(pa, "get_supabase_admin", lambda: MockSupabase(store))
     monkeypatch.setattr(pa, "get_user_id", lambda: DEV_USER_ID)
+    # Default: the user can open the day's script; individual tests override.
+    monkeypatch.setattr(sides_svc, "get_script_role", lambda *a, **k: "viewer")
+    monkeypatch.setattr(sides_svc, "get_supabase_admin", lambda: MockSupabase(store))
 
 
 def _result(**over):
@@ -186,3 +189,33 @@ def test_unexpected_exception_on_status_is_clean_500(monkeypatch):
     resp = _client().get("/api/shooting-days/d1/sides/status")
     assert resp.status_code == 500
     assert SECRET_TRACE not in resp.get_data(as_text=True)
+
+
+def _no_script_role(monkeypatch):
+    monkeypatch.setattr(sides_svc, "get_script_role", lambda *a, **k: None)
+
+
+def test_pdf_forbidden_without_script_access(monkeypatch):
+    _patch(monkeypatch, _member_store("coordinator", can_edit_call_sheets=True))
+    _no_script_role(monkeypatch)
+    monkeypatch.setattr(sides_svc, "generate", lambda *a, **k: pytest.fail("must not run"))
+    resp = _client().get("/api/shooting-days/d1/sides/pdf")
+    assert resp.status_code == 403
+    assert resp.get_json() == {"error": "You do not have access to this script.",
+                               "reason": "forbidden"}
+
+
+def test_status_forbidden_without_script_access(monkeypatch):
+    _patch(monkeypatch, _member_store("viewer"))
+    _no_script_role(monkeypatch)
+    monkeypatch.setattr(sides_svc, "get_status", lambda *a, **k: pytest.fail("must not run"))
+    resp = _client().get("/api/shooting-days/d1/sides/status")
+    assert resp.status_code == 403
+    assert resp.get_json()["reason"] == "forbidden"
+
+
+def test_unknown_day_still_404_before_script_check(monkeypatch):
+    _patch(monkeypatch, _store())
+    _no_script_role(monkeypatch)
+    assert _client().get("/api/shooting-days/nope/sides/pdf").status_code == 404
+    assert _client().get("/api/shooting-days/nope/sides/status").status_code == 404

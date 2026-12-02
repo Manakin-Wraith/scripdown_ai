@@ -14,6 +14,7 @@ sides_bp = Blueprint("sides", __name__)
 
 _ERROR_STATUS = {
     "not_found": 404,
+    "forbidden": 403,
     "source_missing": 409,
     "nothing_changed": 409,
     "no_pages": 422,
@@ -41,6 +42,7 @@ def _safe_filename(name):
 @require_production_role(min_role="viewer", resolver=from_shooting_day_id)
 def get_day_sides_status(day_id):
     try:
+        svc.require_script_access(day_id, get_user_id())
         return jsonify({"status": svc.get_status(day_id)})
     except svc.SidesError as e:
         return _error_response(e)
@@ -66,6 +68,7 @@ def get_production_sides_status(production_id):
 def download_sides_pdf(day_id):
     changed_only = request.args.get("changed_only", "").strip().lower() in ("true", "1")
     try:
+        svc.require_script_access(day_id, get_user_id())
         result = svc.generate(day_id, get_user_id(), changed_only=changed_only)
     except svc.SidesError as e:
         return _error_response(e)

@@ -5,6 +5,7 @@ import logging
 import fitz  # PyMuPDF
 
 from db.supabase_client import get_supabase_admin
+from middleware.authorization import get_script_role
 from services import call_sheet_service
 from services.sides_pages import (
     evaluate_staleness,
@@ -24,7 +25,7 @@ STAMP_MIN_BOTTOM_GAP = 6       # lowest the stamp may be pushed to avoid content
 
 
 class SidesError(Exception):
-    """code: not_found | source_missing | no_pages | nothing_changed | storage_error"""
+    """code: not_found | forbidden | source_missing | no_pages | nothing_changed | storage_error"""
 
     def __init__(self, code, message):
         super().__init__(message)
@@ -195,6 +196,15 @@ def _load_day(supabase, day_id):
         "shoot_date": day.get("shoot_date"),
         "script_id": schedules[0].get("script_id"),
     }
+
+
+def require_script_access(day_id, user_id):
+    """Production role is not enough: the caller must also be able to open the
+    day's script (script pages are what sides expose). Raises SidesError."""
+    supabase = get_supabase_admin()
+    day = _load_day(supabase, day_id)
+    if not get_script_role(day["script_id"], user_id, supabase):
+        raise SidesError("forbidden", "You do not have access to this script.")
 
 
 def _snapshot_entry(scene):
