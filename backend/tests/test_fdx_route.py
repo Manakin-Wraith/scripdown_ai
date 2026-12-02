@@ -175,9 +175,12 @@ def test_get_pdf_url_prefers_preview_path(monkeypatch):
         def select(self, *a, **k): return self
         def eq(self, *a, **k): return self
         def single(self): return self
+        def order(self, *a, **k): return self
+        def limit(self, *a, **k): return self
         def execute(self):
-            class R: data = {"file_path": "sid/orig.fdx", "file_name": "orig.fdx",
-                             "title": "T", "preview_pdf_path": "sid/preview.pdf"}
+            class R: data = [] if self.table == 'script_versions' else {
+                "file_path": "sid/orig.fdx", "file_name": "orig.fdx",
+                "title": "T", "preview_pdf_path": "sid/preview.pdf"}
             return R()
     class Signed:
         def create_signed_url(self, path, ttl):
@@ -211,9 +214,12 @@ def test_get_pdf_url_lazy_generates_for_fdx(monkeypatch):
         def select(self, *a, **k): return self
         def eq(self, *a, **k): return self
         def single(self): return self
+        def order(self, *a, **k): return self
+        def limit(self, *a, **k): return self
         def execute(self):
-            class R: data = {"file_path": "sid/orig.fdx", "file_name": "orig.fdx",
-                             "title": "T", "preview_pdf_path": None}
+            class R: data = [] if self.table == 'script_versions' else {
+                "file_path": "sid/orig.fdx", "file_name": "orig.fdx",
+                "title": "T", "preview_pdf_path": None}
             return R()
     class Signed:
         def create_signed_url(self, path, ttl):

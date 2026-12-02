@@ -2728,6 +2728,78 @@ export const listProductionCallSheets = async (productionId) => {
     }
 };
 
+// Sides status for one shoot day (available, out_of_date, changed scenes, ...)
+export const getSidesStatus = async (dayId) => {
+    try {
+        const response = await api.get(`/api/shooting-days/${dayId}/sides/status`);
+        return response.data;
+    } catch (error) {
+        console.error('Error getting sides status:', error);
+        throw error;
+    }
+};
+
+// Sides status for every shoot day in a production: { statuses: { day_id: status } }
+export const listProductionSidesStatuses = async (productionId) => {
+    try {
+        const response = await api.get(`/api/productions/${productionId}/sides-status`);
+        return response.data;
+    } catch (error) {
+        console.error('Error listing production sides statuses:', error);
+        throw error;
+    }
+};
+
+const splitHeaderList = (value) => (value ? value.split(',').map((s) => s.trim()).filter(Boolean) : []);
+
+// With responseType 'blob' an error body arrives as a Blob; unwrap the server's JSON message.
+const sidesErrorFromBlob = async (error) => {
+    const data = error?.response?.data;
+    if (data instanceof Blob) {
+        try {
+            const parsed = JSON.parse(await data.text());
+            if (parsed?.error) error.response.data = parsed;
+        } catch {
+            // not JSON: keep the generic message the caller falls back to
+        }
+    }
+    return error;
+};
+
+/**
+ * Download a day's sides as a PDF. Rendering can take a while, hence the longer timeout.
+ * Resolves with the scenes that could not be paged and the pages dropped, from the
+ * X-Sides-* response headers. On failure the thrown error has response.data.error set
+ * to the server's message when one was sent.
+ */
+export const downloadSides = async (dayId, { changedOnly = false } = {}) => {
+    let response;
+    try {
+        response = await api.get(`/api/shooting-days/${dayId}/sides/pdf`, {
+            params: changedOnly ? { changed_only: 'true' } : undefined,
+            responseType: 'blob',
+            timeout: 120000,
+        });
+    } catch (error) {
+        throw await sidesErrorFromBlob(error);
+    }
+    const disposition = response.headers?.['content-disposition'] || '';
+    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+    const filename = match ? decodeURIComponent(match[1]) : 'sides.pdf';
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+    return {
+        unpaged: splitHeaderList(response.headers?.['x-sides-unpaged']),
+        dropped: splitHeaderList(response.headers?.['x-sides-dropped']),
+    };
+};
+
 // Viewer-accessible: looks up an existing call sheet for a shooting day
 // WITHOUT creating one (404 if none exists yet). Unlike getOrCreateCallSheet
 // (POST, gated on can_edit_call_sheets), this is gated at viewer level.

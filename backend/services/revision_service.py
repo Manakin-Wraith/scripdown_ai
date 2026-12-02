@@ -221,20 +221,37 @@ def extract_scenes_from_fdx(file_path: str) -> List[Dict]:
     return _records(parsed_scenes, full_text)
 
 
-def create_version_record(supabase, script_id: str, revision_color: str,
-                          pdf_path: str = None, notes: str = None) -> Dict:
-    """
-    Create a new script version record in the database.
-    """
-    # Get the next version number
+def next_version_number(supabase, script_id: str) -> int:
+    """The version_number the next script_versions row for this script gets."""
     result = supabase.table('script_versions').select('version_number').eq(
         'script_id', script_id
     ).order('version_number', desc=True).limit(1).execute()
-    
-    next_version = 1
     if result.data:
-        next_version = result.data[0]['version_number'] + 1
-    
+        return result.data[0]['version_number'] + 1
+    return 1
+
+
+def is_script_owned_path(script_id: str, path: Optional[str]) -> bool:
+    """True only for a storage path inside this script's own folder."""
+    if not path or not script_id:
+        return False
+    if path.startswith('/') or '..' in path:
+        return False
+    return path.startswith(f"{script_id}/")
+
+
+def create_version_record(supabase, script_id: str, revision_color: str,
+                          pdf_path: str = None, notes: str = None,
+                          version_number: Optional[int] = None) -> Dict:
+    """
+    Create a new script version record in the database.
+
+    version_number: pass the number already used to name the stored PDF so
+    path and row agree; None computes the next one.
+    """
+    next_version = (version_number if version_number is not None
+                    else next_version_number(supabase, script_id))
+
     # Create version record
     version_data = {
         'script_id': script_id,

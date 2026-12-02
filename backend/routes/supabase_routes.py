@@ -2792,7 +2792,20 @@ def get_pdf_url(script_id):
 
         file_path = result.data.get('file_path')
         file_name = (result.data.get('file_name') or '')
-        serve_path = result.data.get('preview_pdf_path')
+        from services.revision_service import is_script_owned_path
+
+        # The latest revision's stored PDF wins over the original upload.
+        latest_version = supabase.table('script_versions') \
+            .select('pdf_path') \
+            .eq('script_id', script_id) \
+            .order('version_number', desc=True).limit(1).execute()
+        latest_rows = latest_version.data or []
+        serve_path = latest_rows[0].get('pdf_path') if latest_rows else None
+        if serve_path and not is_script_owned_path(script_id, serve_path):
+            print(f"Warning: ignoring version pdf_path outside script {script_id} folder")
+            serve_path = None
+
+        serve_path = serve_path or result.data.get('preview_pdf_path')
 
         # FDX scripts: generate the screenplay preview PDF on first request.
         if not serve_path and file_name.lower().endswith('.fdx'):
@@ -4541,6 +4554,7 @@ def import_revision(script_id):
             extract_scenes_from_fdx,
             diff_script_versions,
             create_version_record,
+            next_version_number,
             apply_revision_changes
         )
 
@@ -4595,14 +4609,60 @@ def import_revision(script_id):
             }
             
             if apply_changes:
+                # Store the revised PDF first so a failed upload leaves no
+                # version row. FDX revisions have no PDF to store.
+                version_pdf_path = None
+                version_number = None
+                if not is_fdx:
+                    version_number = next_version_number(supabase, script_id)
+                    # Unique key per upload: concurrent imports never share an
+                    # object, so cleanup can never delete another import's file.
+                    version_pdf_path = (
+                        f"{script_id}/revisions/v{version_number}-{uuid.uuid4().hex}.pdf"
+                    )
+                    try:
+                        with open(tmp_path, 'rb') as pdf_file:
+                            supabase.storage.from_('scripts').upload(
+                                version_pdf_path, pdf_file.read(),
+                                {'content-type': 'application/pdf', 'upsert': 'false'}
+                            )
+                    except Exception as upload_err:
+                        print(f"Error uploading revision PDF: {upload_err}")
+                        return jsonify({'error': 'Could not store the revised PDF. Please try again.'}), 500
+
+                def _discard_uploaded_pdf_if_unreferenced():
+                    # Invariant: a stored revision PDF is removed only when no
+                    # script_versions row points at it. Best effort: if the
+                    # lookup or the removal fails the file is left in place,
+                    # and the original failure is never masked.
+                    if not version_pdf_path:
+                        return
+                    try:
+                        rows = supabase.table('script_versions').select('id') \
+                            .eq('pdf_path', version_pdf_path).execute()
+                        if rows.data:
+                            return
+                        supabase.storage.from_('scripts').remove([version_pdf_path])
+                    except Exception as rm_err:
+                        print(f"Could not clean up revision PDF {version_pdf_path}: {rm_err}")
+
                 # Create version record
-                version = create_version_record(
-                    supabase, script_id, revision_color, 
-                    pdf_path=None, notes=notes
-                )
-                
+                try:
+                    version = create_version_record(
+                        supabase, script_id, revision_color,
+                        pdf_path=version_pdf_path, notes=notes,
+                        version_number=version_number
+                    )
+                except Exception:
+                    _discard_uploaded_pdf_if_unreferenced()
+                    raise
+
+                if not version:
+                    _discard_uploaded_pdf_if_unreferenced()
+
                 if version:
-                    # Apply changes to database
+                    # If this raises, the version row exists and keeps
+                    # pointing at its PDF, so the file stays.
                     stats = apply_revision_changes(
                         supabase, script_id, version['id'],
                         diffs, new_scenes

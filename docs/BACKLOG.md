@@ -2741,3 +2741,20 @@ ff5b451). Still open:
 ### Docs debt
 `docs/landing-faq.md` still describes the deprecated flat "$49/month"
 model.
+
+### Sides — follow-ups
+Built 2026-12-02 on branch `worktree-sides` (spec `docs/superpowers/specs/2026-12-02-sides-design.md`, plan `docs/superpowers/plans/2026-12-02-sides.md`). Not merged. Migration 065 (`shooting_day_sides`, view `latest_shooting_day_sides`) is NOT applied to Supabase and must be before the backend deploys. The real-data check and a browser click-through have not been done; the frontend is verified by tests and `npm run build` only (menu placement, dark theme, clipping on the schedule column and a real download are unobserved). Backend tests last ran 1221 passed, 1 skipped, before the frontend-only Task 6.
+
+Behaviour to know: revision import stores the PDF at `{script_id}/revisions/v{n}-{uuid}.pdf`; revisions imported earlier have none, so sides return 409 `source_missing` until the revision PDF is imported again (the Video Village production has one such revision). Staleness fires only on scene-level change, not on a newer revision alone.
+
+Open:
+- No size cap on revision PDF upload.
+- No UNIQUE(script_id, version_number) on `script_versions`.
+- FDX revisions give no stored PDF, so sides refuse for FDX-revised scripts.
+- One script per shoot day; multi-script days will need sides updated.
+- Whole-page output; the day's scenes are not highlighted on shared pages.
+- Per-actor sides not built.
+- The production-wide status route sends all day ids in one URL.
+- `_load_day` runs twice per request.
+- The final whole-branch review may add more.
+
