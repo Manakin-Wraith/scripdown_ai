@@ -17,6 +17,7 @@ from services.sides_pages import (
 logger = logging.getLogger(__name__)
 
 BUCKET = "scripts"
+PAGE_SIZE = 1000  # PostgREST's default max_rows on Supabase
 STAMP_FONT_SIZE = 8
 STAMP_OFFSET_FROM_BOTTOM = 20  # points above the page bottom
 STAMP_MIN_BOTTOM_GAP = 6       # lowest the stamp may be pushed to avoid content
@@ -206,26 +207,45 @@ def _snapshot_entry(scene):
     }
 
 
-def _scenes_by_day(supabase, day_ids):
-    """day_id -> snapshot entries for its current scenes in sort_order, in two
-    queries. A day-scene link whose scene row is gone is skipped."""
-    links = (
-        supabase.table("shooting_day_scenes")
-        .select("shooting_day_id, scene_id, sort_order")
-        .in_("shooting_day_id", day_ids)
-        .execute()
-        .data
-        or []
+def _fetch_all(make_query, order_column):
+    """Every row of a query, read PAGE_SIZE rows at a time so PostgREST's
+    max_rows cap can't silently cut the result. make_query() must build a
+    fresh filtered query each call; order_column must be unique."""
+    rows = []
+    offset = 0
+    while True:
+        page = (
+            make_query()
+            .order(order_column)
+            .range(offset, offset + PAGE_SIZE - 1)
+            .execute()
+            .data
+            or []
+        )
+        rows.extend(page)
+        if len(page) < PAGE_SIZE:
+            return rows
+        offset += PAGE_SIZE
+
+
+def _scenes_by_day(supabase, days):
+    """day_id -> snapshot entries for its current scenes in sort_order.
+    Scenes are read by script (a short id list) and joined here. A day-scene
+    link whose scene row is gone is skipped."""
+    day_ids = [d["day_id"] for d in days]
+    script_ids = list({d["script_id"] for d in days})
+    links = _fetch_all(
+        lambda: supabase.table("shooting_day_scenes")
+        .select("id, shooting_day_id, scene_id, sort_order")
+        .in_("shooting_day_id", day_ids),
+        "id",
     )
-    scene_ids = list({link["scene_id"] for link in links})
-    scenes = (
-        supabase.table("scenes")
+    scenes = _fetch_all(
+        lambda: supabase.table("scenes")
         .select("id, scene_number, scene_order, revision_number, page_start, page_end")
-        .in_("id", scene_ids)
-        .execute()
-        .data
-        or []
-    ) if scene_ids else []
+        .in_("script_id", script_ids),
+        "id",
+    )
     scenes_by_id = {s["id"]: s for s in scenes}
 
     result = {day_id: [] for day_id in day_ids}
@@ -238,22 +258,16 @@ def _scenes_by_day(supabase, day_ids):
 
 
 def _latest_issues(supabase, day_ids):
-    """day_id -> its most recent shooting_day_sides row (highest generated_at)."""
-    rows = (
-        supabase.table("shooting_day_sides")
+    """day_id -> its most recent shooting_day_sides row (highest generated_at),
+    read from the latest_shooting_day_sides view: one row per day."""
+    rows = _fetch_all(
+        lambda: supabase.table("latest_shooting_day_sides")
         .select("shooting_day_id, version_number, revision_label, scene_snapshot, "
                 "generated_by, generated_at")
-        .in_("shooting_day_id", day_ids)
-        .execute()
-        .data
-        or []
+        .in_("shooting_day_id", day_ids),
+        "shooting_day_id",
     )
-    latest = {}
-    for row in rows:
-        current = latest.get(row["shooting_day_id"])
-        if current is None or (row.get("generated_at") or "") > (current.get("generated_at") or ""):
-            latest[row["shooting_day_id"]] = row
-    return latest
+    return {row["shooting_day_id"]: row for row in rows}
 
 
 def _issued_snapshot(issue):
@@ -304,7 +318,7 @@ def _statuses_for_days(supabase, days):
     if not days:
         return {}
     day_ids = [d["day_id"] for d in days]
-    scenes_by_day = _scenes_by_day(supabase, day_ids)
+    scenes_by_day = _scenes_by_day(supabase, days)
     issues = _latest_issues(supabase, day_ids)
     sources = _sources_by_script(supabase, {d["script_id"] for d in days})
     return {
@@ -354,7 +368,7 @@ def generate(day_id, user_id, changed_only=False):
     """Cut the day's sides PDF and record the issue (full current day snapshot)."""
     supabase = get_supabase_admin()
     day = _load_day(supabase, day_id)
-    scenes = _scenes_by_day(supabase, [day_id])[day_id]
+    scenes = _scenes_by_day(supabase, [day])[day_id]
     if not scenes:
         raise SidesError("no_pages", "This day has no scenes to print.")
 

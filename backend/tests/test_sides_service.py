@@ -143,9 +143,14 @@ import services.sides_service as svc  # noqa: E402
 SIX_PAGE_PDF = _make_pdf(6)
 
 
-def _scene(sid, number, rev, start, end=None):
-    return {"id": sid, "scene_number": number, "scene_order": 0,
+def _scene(sid, number, rev, start, end=None, script_id="s1"):
+    return {"id": sid, "script_id": script_id, "scene_number": number, "scene_order": 0,
             "revision_number": rev, "page_start": start, "page_end": end}
+
+
+def _link(day_id, scene_id, sort_order):
+    return {"id": f"link-{day_id}-{scene_id}", "shooting_day_id": day_id, "scene_id": scene_id,
+            "sort_order": sort_order}
 
 
 def _world(day_scenes=("sc1", "sc2", "sc3"), versions=None, issues=(), shoot_date="2026-12-14",
@@ -162,8 +167,7 @@ def _world(day_scenes=("sc1", "sc2", "sc3"), versions=None, issues=(), shoot_dat
                            "shoot_date": shoot_date}],
         "scenes": [_scene("sc1", "14", 0, 1, 2), _scene("sc2", "15", None, 2, 3),
                    _scene("sc3", "16", 1, 5)],
-        "shooting_day_scenes": [{"shooting_day_id": "d1", "scene_id": sid, "sort_order": i}
-                                for i, sid in enumerate(day_scenes)],
+        "shooting_day_scenes": [_link("d1", sid, i) for i, sid in enumerate(day_scenes)],
         "shooting_day_sides": list(issues),
     }
     db = MockSupabase(store)
@@ -443,9 +447,8 @@ def _multi_day_world(n_days):
                                    "shoot_date": None})
         if i == 3:
             continue
-        s["scenes"].append(_scene(f"x{i}", f"{i}0", 0, i))
-        s["shooting_day_scenes"].append({"shooting_day_id": did, "scene_id": f"x{i}",
-                                         "sort_order": 0})
+        s["scenes"].append(_scene(f"x{i}", f"{i}0", 0, i, script_id="s2"))
+        s["shooting_day_scenes"].append(_link(did, f"x{i}", 0))
         if i % 2 == 0:
             s["shooting_day_sides"].append(
                 _issue([_snap(f"x{i}", f"{i}0", 0, i)], day_id=did, version_number=None))
@@ -486,14 +489,42 @@ def test_get_production_statuses_matches_get_status_for_each_day(production_db):
 
 
 def test_get_production_statuses_query_count_does_not_grow_with_days(production_db):
-    tables = ("scenes", "shooting_day_sides", "shooting_day_scenes", "script_versions", "scripts")
+    tables = ("scenes", "latest_shooting_day_sides", "shooting_day_sides", "shooting_day_scenes",
+              "script_versions", "scripts")
     counts = []
     for n in (2, 6):
         db, _ = production_db(n)
         svc.get_production_statuses("p1", "u1")
         counts.append({t: db.select_counts.get(t, 0) for t in tables})
     assert counts[0] == counts[1]
-    assert counts[0]["scenes"] == 1 and counts[0]["shooting_day_sides"] == 1
+    assert counts[0]["scenes"] == 1 and counts[0]["latest_shooting_day_sides"] == 1
+    assert counts[0]["shooting_day_scenes"] == 1 and counts[0]["shooting_day_sides"] == 0
+
+
+def test_bulk_reads_page_past_the_row_cap(use_db, monkeypatch):
+    # Scaled-down PostgREST cap: every read returns at most 2 rows; 7 links, 7 scenes.
+    monkeypatch.setattr(svc, "PAGE_SIZE", 2)
+    db = _world(day_scenes=[f"sc{i}" for i in range(1, 8)])
+    db.store["scenes"] += [_scene(f"sc{i}", str(10 + i), 0, 6) for i in range(4, 8)]
+    db.max_rows = 2
+    use_db(db)
+
+    svc.generate("d1", "u1")
+
+    snapshot = db.store["shooting_day_sides"][0]["scene_snapshot"]
+    assert [s["scene_id"] for s in snapshot] == [f"sc{i}" for i in range(1, 8)]
+    assert db.select_counts["shooting_day_scenes"] == 4  # 2 + 2 + 2 + 1
+    assert db.select_counts["scenes"] == 4
+
+
+def test_latest_issue_is_newest_by_generated_at_whatever_the_insert_order(use_db):
+    old_full = _issue(FULL_SNAPSHOT, "2026-12-01T09:00:00+00:00")
+    new_partial = _issue(FULL_SNAPSHOT[:2], "2026-12-10T10:00:00+00:00")
+    for issues in ([old_full, new_partial], [new_partial, old_full]):
+        use_db(_world(issues=issues))
+        status = svc.get_status("d1")
+        assert status["latest_issue"]["generated_at"] == "2026-12-10T10:00:00+00:00"
+        assert status["added_scenes"] == ["16"]
 
 
 def test_get_production_statuses_no_days_is_empty(use_db, monkeypatch):
