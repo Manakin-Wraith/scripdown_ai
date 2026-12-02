@@ -26,6 +26,7 @@ from routes.production_routes import production_bp
 from routes.contact_routes import contacts_bp
 from routes.location_routes import locations_bp
 from routes.call_sheet_routes import call_sheet_bp
+from routes.sides_routes import sides_bp
 
 load_dotenv()
 
@@ -57,7 +58,8 @@ CORS(app,
      methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
      allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
      supports_credentials=True,
-     expose_headers=["Content-Type", "Authorization", "Content-Disposition"]
+     expose_headers=["Content-Type", "Authorization", "Content-Disposition",
+                     "X-Sides-Unpaged", "X-Sides-Dropped"]
 )
 
 # Register Blueprints (Supabase-based)
@@ -81,6 +83,7 @@ app.register_blueprint(production_bp)  # Production entity routes at /api/produc
 app.register_blueprint(contacts_bp)  # Account-level contacts directory at /api/contacts/*
 app.register_blueprint(locations_bp)  # Account-level locations directory at /api/locations/*
 app.register_blueprint(call_sheet_bp)  # Call sheet routes at /api/shooting-days/:id/call-sheet, /api/call-sheets/*
+app.register_blueprint(sides_bp)  # Sides routes at /api/shooting-days/:id/sides/*, /api/productions/:id/sides-status
 
 @app.route('/health')
 def health_check():
