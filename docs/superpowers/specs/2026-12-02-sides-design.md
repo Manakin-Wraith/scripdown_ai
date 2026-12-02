@@ -58,7 +58,7 @@ For a script, the sides source is, in order:
 
 ### Revision import change
 
-In `import_revision`, when `apply_changes` is true and the upload is a PDF, upload it to Storage (`{script_id}/revisions/v{version_number}.pdf`) and pass that path to `create_version_record`. Upload happens before the version row is created, so a failed upload does not leave a version without a file. An FDX revision keeps `pdf_path=NULL` and the rule above applies. The existing viewer endpoint (`supabase_routes.py` near line 2787) should serve the latest version's PDF when present, which closes the viewer gap; this is the only viewer change.
+In `import_revision`, when `apply_changes` is true and the upload is a PDF, upload it to Storage (`{script_id}/revisions/v{version_number}-{uuid}.pdf` (random suffix, upsert false, so two concurrent imports cannot overwrite each other)) and pass that path to `create_version_record`. Upload happens before the version row is created, so a failed upload does not leave a version without a file. An FDX revision keeps `pdf_path=NULL` and the rule above applies. The existing viewer endpoint (`supabase_routes.py` near line 2787) should serve the latest version's PDF when present, which closes the viewer gap; this is the only viewer change.
 
 ### Page selection
 
@@ -78,7 +78,7 @@ New table `shooting_day_sides` (migration 065): `id`, `shooting_day_id` (FK, on 
 
 ### Staleness
 
-A day's sides are **out of date** when, comparing the latest issued record to now, any of these is true: the script has a newer version than the record's; a snapshot scene's `revision_number` is higher now; a scene is on the day that was not in the snapshot; or a snapshot scene is no longer on the day. The status response lists which scene numbers changed or were added or removed.
+A day's sides are **out of date** when, comparing the latest issued record to now, any of these is true (as built, a newer script version alone does not trigger it, only scene-level change does): a snapshot scene's `revision_number` is higher now; a scene is on the day that was not in the snapshot; or a snapshot scene is no longer on the day. The status response lists which scene numbers changed or were added or removed.
 
 "Reprint changed pages" regenerates only the pages of scenes whose `revision_number` increased or that were added, from the current PDF, with the same header strip. It records a new issued record covering the full current day, because the day's set is now current once the user swaps those pages in. This is the user's workflow choice; the doc does not change it.
 
@@ -117,3 +117,11 @@ A day's sides are **out of date** when, comparing the latest issued record to no
 - FDX scripts are covered only while they have no FDX revision.
 - Each generation writes an issued record (even a download that the user discards), kept simple on purpose.
 - One script per day for now, since a day can only belong to one schedule.
+
+## Changes during build
+
+- Staleness fires only on scene-level change (changed, added or removed scenes), not on a newer revision alone.
+- Revision PDFs upload to a unique key (`v{n}-{uuid}.pdf`, upsert false) for concurrency safety. The revision viewer signs only paths inside the script's own folder.
+- Both per-day sides routes require script-level access (403, reason `forbidden`).
+- A production-wide status route was added (it still sends all day ids in one URL).
+- A `latest_shooting_day_sides` view and paged reads were added to read the latest record per day.
