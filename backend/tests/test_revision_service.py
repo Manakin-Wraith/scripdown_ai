@@ -225,6 +225,23 @@ def test_create_version_record_increments_from_existing():
     assert version["version_number"] == 3
 
 
+def test_create_version_record_uses_explicit_version_number():
+    client = FakeClient()
+    client.store["script_versions"] = [{"id": "v1", "script_id": "s1", "version_number": 1}]
+    version = rs.create_version_record(client, "s1", "blue", version_number=7)
+    assert version["version_number"] == 7
+
+
+def test_is_script_owned_path():
+    assert rs.is_script_owned_path("s1", "s1/revisions/v2.pdf") is True
+    assert rs.is_script_owned_path("s1", "s2/revisions/v2.pdf") is False
+    assert rs.is_script_owned_path("s1", "s10/revisions/v2.pdf") is False
+    assert rs.is_script_owned_path("s1", "s1/../s2/x.pdf") is False
+    assert rs.is_script_owned_path("s1", "/s1/revisions/v2.pdf") is False
+    assert rs.is_script_owned_path("s1", None) is False
+    assert rs.is_script_owned_path("s1", "") is False
+
+
 def test_next_version_number_empty_table_is_one():
     assert rs.next_version_number(FakeClient(), "s1") == 1
 

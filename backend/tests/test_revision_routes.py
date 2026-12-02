@@ -99,10 +99,14 @@ class FakeStorage:
     def __init__(self, uploads, fail):
         self._uploads, self._fail = uploads, fail
         self.buckets = []
+        self.removed = []
 
     def from_(self, bucket):
         self.buckets.append(bucket)
         return self
+
+    def remove(self, paths):
+        self.removed.append(paths)
 
     def upload(self, path, data, options=None):
         if self._fail:
@@ -256,7 +260,7 @@ def test_import_revision_apply_mode_creates_version_and_applies(monkeypatch):
         {"scene_number": "1"}, {"scene_number": "2"},
     ])
     monkeypatch.setattr(rs, "create_version_record",
-                         lambda supa, sid, color, pdf_path=None, notes=None:
+                         lambda supa, sid, color, pdf_path=None, notes=None, version_number=None:
                          {"id": "v1", "version_number": 1, "revision_color": color})
 
     calls = {}
@@ -290,7 +294,7 @@ def test_import_revision_apply_mode_queues_reanalysis_for_changed_scenes(monkeyp
     monkeypatch.setattr(sr, "supabase", fake_supabase)
     monkeypatch.setattr(rs, "extract_scenes_from_pdf", lambda path: [])
     monkeypatch.setattr(rs, "create_version_record",
-                         lambda supa, sid, color, pdf_path=None, notes=None:
+                         lambda supa, sid, color, pdf_path=None, notes=None, version_number=None:
                          {"id": "v1", "version_number": 1, "revision_color": color})
     monkeypatch.setattr(rs, "apply_revision_changes",
                          lambda supa, sid, version_id, diffs, new_scenes:
@@ -334,7 +338,7 @@ def test_import_revision_apply_mode_failed_version_returns_500(monkeypatch):
     monkeypatch.setattr(sr, "supabase", FakeSupabase(scenes=[]))
     monkeypatch.setattr(rs, "extract_scenes_from_pdf", lambda path: [])
     monkeypatch.setattr(rs, "create_version_record",
-                         lambda supa, sid, color, pdf_path=None, notes=None: None)
+                         lambda supa, sid, color, pdf_path=None, notes=None, version_number=None: None)
 
     resp = _client().post(
         "/api/scripts/s1/versions/import",
@@ -413,6 +417,74 @@ def test_failed_upload_creates_no_version_row(monkeypatch):
     assert fake.versions == []
 
 
+def test_version_row_number_matches_uploaded_path_number(monkeypatch):
+    fake = FakeSupabase(versions=[{"script_id": "s1", "version_number": 2}])
+    _real_version_flow(monkeypatch, fake)
+    calls = []
+
+    def _next(supa, sid):
+        calls.append(1)
+        return 3 if len(calls) == 1 else 99  # a later call would disagree
+    monkeypatch.setattr(rs, "next_version_number", _next)
+
+    resp = _client().post(
+        "/api/scripts/s1/versions/import",
+        data={**_pdf_file(), "apply_changes": "true"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    assert fake.uploads[0][0] == "s1/revisions/v3.pdf"
+    assert fake.versions[-1]["version_number"] == 3
+    assert len(calls) == 1
+
+
+def test_orphan_pdf_removed_when_version_record_is_none(monkeypatch):
+    fake = FakeSupabase()
+    _real_version_flow(monkeypatch, fake)
+    monkeypatch.setattr(rs, "create_version_record", lambda *a, **k: None)
+    resp = _client().post(
+        "/api/scripts/s1/versions/import",
+        data={**_pdf_file(), "apply_changes": "true"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 500
+    assert fake.storage.removed == [["s1/revisions/v1.pdf"]]
+
+
+def test_orphan_pdf_removed_when_apply_changes_raises(monkeypatch):
+    fake = FakeSupabase()
+    _real_version_flow(monkeypatch, fake)
+
+    def _boom(*a, **k):
+        raise RuntimeError("apply failed")
+    monkeypatch.setattr(rs, "apply_revision_changes", _boom)
+    resp = _client().post(
+        "/api/scripts/s1/versions/import",
+        data={**_pdf_file(), "apply_changes": "true"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 500
+    assert "apply failed" in resp.get_json()["error"]  # original error not masked
+    assert fake.storage.removed == [["s1/revisions/v1.pdf"]]
+
+
+def test_failed_cleanup_does_not_mask_original_error(monkeypatch):
+    fake = FakeSupabase()
+    _real_version_flow(monkeypatch, fake)
+    monkeypatch.setattr(rs, "create_version_record", lambda *a, **k: None)
+
+    def _rm_boom(paths):
+        raise RuntimeError("remove failed")
+    fake.storage.remove = _rm_boom
+    resp = _client().post(
+        "/api/scripts/s1/versions/import",
+        data={**_pdf_file(), "apply_changes": "true"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 500
+    assert resp.get_json()["error"] == "Failed to create version record"
+
+
 def test_preview_only_import_does_not_upload(monkeypatch):
     fake = FakeSupabase()
     _real_version_flow(monkeypatch, fake)
@@ -481,6 +553,15 @@ def test_pdf_url_serves_latest_version_pdf_when_present(monkeypatch):
     resp = _client().get("/api/scripts/s1/pdf-url")
     assert resp.status_code == 200
     assert fake.signed == ["s1/revisions/v2.pdf"]
+
+
+def test_pdf_url_ignores_version_pdf_in_another_scripts_folder(monkeypatch):
+    _as_role(monkeypatch, "viewer")
+    fake = _ViewerSupabase([{"version_number": 2, "pdf_path": "other-script/revisions/v1.pdf"}])
+    monkeypatch.setattr(sr, "supabase", fake)
+    resp = _client().get("/api/scripts/s1/pdf-url")
+    assert resp.status_code == 200
+    assert fake.signed == ["s1/preview.pdf"]
 
 
 def test_pdf_url_falls_back_when_latest_version_has_no_pdf(monkeypatch):

@@ -2792,6 +2792,8 @@ def get_pdf_url(script_id):
 
         file_path = result.data.get('file_path')
         file_name = (result.data.get('file_name') or '')
+        from services.revision_service import is_script_owned_path
+
         # The latest revision's stored PDF wins over the original upload.
         latest_version = supabase.table('script_versions') \
             .select('pdf_path') \
@@ -2799,6 +2801,9 @@ def get_pdf_url(script_id):
             .order('version_number', desc=True).limit(1).execute()
         latest_rows = latest_version.data or []
         serve_path = latest_rows[0].get('pdf_path') if latest_rows else None
+        if serve_path and not is_script_owned_path(script_id, serve_path):
+            print(f"Warning: ignoring version pdf_path outside script {script_id} folder")
+            serve_path = None
 
         serve_path = serve_path or result.data.get('preview_pdf_path')
 
@@ -4607,10 +4612,10 @@ def import_revision(script_id):
                 # Store the revised PDF first so a failed upload leaves no
                 # version row. FDX revisions have no PDF to store.
                 version_pdf_path = None
+                version_number = None
                 if not is_fdx:
-                    version_pdf_path = (
-                        f"{script_id}/revisions/v{next_version_number(supabase, script_id)}.pdf"
-                    )
+                    version_number = next_version_number(supabase, script_id)
+                    version_pdf_path = f"{script_id}/revisions/v{version_number}.pdf"
                     try:
                         with open(tmp_path, 'rb') as pdf_file:
                             supabase.storage.from_('scripts').upload(
@@ -4621,18 +4626,39 @@ def import_revision(script_id):
                         print(f"Error uploading revision PDF: {upload_err}")
                         return jsonify({'error': 'Could not store the revised PDF. Please try again.'}), 500
 
+                def _discard_uploaded_pdf():
+                    # Best effort: never mask the original failure.
+                    if not version_pdf_path:
+                        return
+                    try:
+                        supabase.storage.from_('scripts').remove([version_pdf_path])
+                    except Exception as rm_err:
+                        print(f"Could not remove orphaned revision PDF {version_pdf_path}: {rm_err}")
+
                 # Create version record
-                version = create_version_record(
-                    supabase, script_id, revision_color,
-                    pdf_path=version_pdf_path, notes=notes
-                )
-                
+                try:
+                    version = create_version_record(
+                        supabase, script_id, revision_color,
+                        pdf_path=version_pdf_path, notes=notes,
+                        version_number=version_number
+                    )
+                except Exception:
+                    _discard_uploaded_pdf()
+                    raise
+
+                if not version:
+                    _discard_uploaded_pdf()
+
                 if version:
                     # Apply changes to database
-                    stats = apply_revision_changes(
-                        supabase, script_id, version['id'],
-                        diffs, new_scenes
-                    )
+                    try:
+                        stats = apply_revision_changes(
+                            supabase, script_id, version['id'],
+                            diffs, new_scenes
+                        )
+                    except Exception:
+                        _discard_uploaded_pdf()
+                        raise
 
                     # Re-queue AI analysis for exactly the scenes whose
                     # content changed. Free for now (no consume_breakdown /

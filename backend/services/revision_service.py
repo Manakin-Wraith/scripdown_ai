@@ -231,12 +231,26 @@ def next_version_number(supabase, script_id: str) -> int:
     return 1
 
 
+def is_script_owned_path(script_id: str, path: Optional[str]) -> bool:
+    """True only for a storage path inside this script's own folder."""
+    if not path or not script_id:
+        return False
+    if path.startswith('/') or '..' in path:
+        return False
+    return path.startswith(f"{script_id}/")
+
+
 def create_version_record(supabase, script_id: str, revision_color: str,
-                          pdf_path: str = None, notes: str = None) -> Dict:
+                          pdf_path: str = None, notes: str = None,
+                          version_number: Optional[int] = None) -> Dict:
     """
     Create a new script version record in the database.
+
+    version_number: pass the number already used to name the stored PDF so
+    path and row agree; None computes the next one.
     """
-    next_version = next_version_number(supabase, script_id)
+    next_version = (version_number if version_number is not None
+                    else next_version_number(supabase, script_id))
 
     # Create version record
     version_data = {
