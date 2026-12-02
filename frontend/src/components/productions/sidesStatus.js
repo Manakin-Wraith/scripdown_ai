@@ -16,6 +16,17 @@ export function sidesBadge(status) {
   return { label, tone: 'warn' };
 }
 
+/**
+ * Toast text after a download: `unpaged` are scene numbers, `dropped` are page numbers.
+ * Null when nothing was left out.
+ */
+export function downloadNotice({ unpaged = [], dropped = [] } = {}) {
+  const notes = [];
+  if (unpaged.length) notes.push(`Scenes without page numbers were left out: ${unpaged.join(', ')}.`);
+  if (dropped.length) notes.push(`Pages beyond the end of the script PDF were left out: ${dropped.join(', ')}.`);
+  return notes.length ? notes.join(' ') : null;
+}
+
 /** Why the Sides button is disabled, or null when sides can be downloaded. */
 export function sidesDisabledReason(status) {
   if (!status || status.available !== false) return null;

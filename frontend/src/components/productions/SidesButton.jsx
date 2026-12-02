@@ -1,10 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { downloadSides } from '../../services/apiService';
 import { useToast } from '../../context/ToastContext';
-import { sidesBadge, sidesDisabledReason } from './sidesStatus';
+import { sidesBadge, sidesDisabledReason, downloadNotice } from './sidesStatus';
 import './ProductionCallSheetTab.css';
-
-const listScenes = (scenes) => scenes.join(', ');
 
 /**
  * Sides button with a small download menu.
@@ -51,10 +49,8 @@ export default function SidesButton({ dayId, status, onChanged, onOpen, compact 
         setBusy(true);
         try {
             const { unpaged, dropped } = await downloadSides(dayId, { changedOnly });
-            const notes = [];
-            if (unpaged.length) notes.push(`Scenes without page numbers were left out: ${listScenes(unpaged)}.`);
-            if (dropped.length) notes.push(`Scenes dropped from these sides: ${listScenes(dropped)}.`);
-            if (notes.length) toast.warning('Sides downloaded', notes.join(' '));
+            const notice = downloadNotice({ unpaged, dropped });
+            if (notice) toast.warning('Sides downloaded', notice);
             else toast.success('Sides downloaded', 'The sides PDF has been saved.');
         } catch (err) {
             toast.error('Sides failed', err.response?.data?.error || 'Could not generate the sides.');

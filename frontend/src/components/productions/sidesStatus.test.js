@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sidesBadge, sidesDisabledReason } from './sidesStatus.js';
+import { sidesBadge, sidesDisabledReason, downloadNotice } from './sidesStatus.js';
+
+test('downloadNotice names unpaged scenes and dropped pages, or is null', () => {
+  assert.equal(downloadNotice({ unpaged: [], dropped: [] }), null);
+  assert.equal(downloadNotice(undefined), null);
+  assert.equal(
+    downloadNotice({ unpaged: ['4', '9'], dropped: [] }),
+    'Scenes without page numbers were left out: 4, 9.',
+  );
+  assert.equal(
+    downloadNotice({ unpaged: [], dropped: ['12', '13'] }),
+    'Pages beyond the end of the script PDF were left out: 12, 13.',
+  );
+  assert.equal(
+    downloadNotice({ unpaged: ['4'], dropped: ['12'] }),
+    'Scenes without page numbers were left out: 4. Pages beyond the end of the script PDF were left out: 12.',
+  );
+});
 
 test('sidesBadge is null when sides are not out of date or status is missing', () => {
   assert.equal(sidesBadge(undefined), null);
