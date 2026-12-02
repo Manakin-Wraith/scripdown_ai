@@ -106,6 +106,32 @@ def test_cut_sides_stamp_sits_in_bottom_margin_without_overlapping_content():
         assert not any(s.intersects(c) for c in content)
 
 
+def test_cut_sides_draws_a_strike_out_over_the_given_ranges_and_labels_it():
+    src = fitz.open()
+    page = src.new_page()
+    page.insert_text((72, 100), "KEEP THIS SCENE", fontsize=12)
+    page.insert_text((72, 300), "OTHER SCENE TEXT", fontsize=12)
+    out = cut_sides(src.tobytes(), [1], {1: "Day 1 stamp"}, strikes={1: [(280.0, 400.0)]})
+    doc = fitz.open(stream=out, filetype="pdf")
+    out_page = doc[0]
+    text = out_page.get_text()
+    assert "NOT THIS DAY" in text and "KEEP THIS SCENE" in text and "OTHER SCENE TEXT" in text
+    drawn = [fitz.Rect(d["rect"]) for d in out_page.get_drawings()]
+    assert drawn, "expected the strike-out to be drawn"
+    assert all(r.y0 >= 276 and r.y1 <= 402 for r in drawn)  # the block, give or take 2pt padding
+    # nothing is drawn over the kept scene
+    assert not any(r.intersects(fitz.Rect(0, 80, 612, 110)) for r in drawn)
+
+
+def test_cut_sides_keeps_strike_outs_out_of_the_footer_margin():
+    src = fitz.open()
+    src.new_page()
+    out = cut_sides(src.tobytes(), [1], {1: "Day 1 stamp"}, strikes={1: [(700.0, 792.0)]})
+    doc = fitz.open(stream=out, filetype="pdf")
+    drawn = [fitz.Rect(d["rect"]) for d in doc[0].get_drawings()]
+    assert drawn and all(r.y1 <= doc[0].rect.height - 40 for r in drawn)
+
+
 def test_cut_sides_rejects_empty_and_duplicate_pages():
     pdf = _make_pdf(3)
     with pytest.raises(SidesError) as exc:
@@ -221,6 +247,31 @@ def _page_texts(pdf_bytes):
 def _page_markers(pdf_bytes):
     """['PAGE 1', 'PAGE 3', ...]: which source pages ended up in the output."""
     return [re.search(r"PAGE \d", t).group(0) for t in _page_texts(pdf_bytes)]
+
+
+def test_generate_strikes_out_scenes_that_are_not_on_the_day_and_keeps_the_rest(use_db):
+    shared = build_script_pdf([
+        [("heading", "14", "INT. HOUSE - DAY"), ("text", "SCENE 14 ACTION"),
+         ("heading", "15", "INT. HOUSE - NIGHT"), ("text", "SCENE 15 ACTION")],
+        [("page_no", "1."), ("text", "SCENE 15 CONTINUES")],
+    ])
+    use_db(_world(day_scenes=("sc2",), pdf=shared))  # the day has scene 15 only
+    result = svc.generate("d1", "u1")
+
+    doc = fitz.open(stream=result["pdf"], filetype="pdf")
+    first, second = doc[0], doc[1]
+    assert first.get_text().count("NOT THIS DAY") == 1
+    assert "NOT THIS DAY" not in second.get_text()
+    heading_15_y = next(b[1] for b in first.get_text("blocks") if b[4].startswith("15"))
+    drawn = [fitz.Rect(d["rect"]) for d in first.get_drawings()]
+    assert drawn and all(r.y1 <= heading_15_y for r in drawn)   # only scene 14's block
+    assert not second.get_drawings()
+
+
+def test_generate_strikes_nothing_when_every_scene_on_the_pages_is_on_the_day(use_db):
+    use_db(_world())  # the day has scenes 14, 15, 16: every scene in the PDF
+    doc = fitz.open(stream=svc.generate("d1", "u1")["pdf"], filetype="pdf")
+    assert all("NOT THIS DAY" not in p.get_text() and not p.get_drawings() for p in doc)
 
 
 def test_generate_records_issue_with_full_day_snapshot(use_db):

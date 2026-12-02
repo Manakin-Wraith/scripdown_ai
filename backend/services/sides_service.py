@@ -14,7 +14,7 @@ from services.sides_pages import (
     select_pages,
     stamp_text,
 )
-from services.sides_locator import normalize_scene_number, scan_pdf
+from services.sides_locator import normalize_scene_number, scan_pdf, strike_ranges
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +23,11 @@ PAGE_SIZE = 1000  # PostgREST's default max_rows on Supabase
 STAMP_FONT_SIZE = 8
 STAMP_OFFSET_FROM_BOTTOM = 20  # points above the page bottom
 STAMP_MIN_BOTTOM_GAP = 6       # lowest the stamp may be pushed to avoid content
+STRIKE_SIDE_MARGIN = 24        # strike-outs stop this far from the page edges
+STRIKE_BOTTOM_MARGIN = 40      # and keep the footer (stamp) margin clear
+STRIKE_MIN_HEIGHT = 14         # blocks thinner than this are not worth marking
+STRIKE_LABEL = "NOT THIS DAY"
+STRIKE_LABEL_RIGHT_GAP = 56    # keeps the label clear of the right-margin scene number
 
 
 class SidesError(Exception):
@@ -154,8 +159,31 @@ def _stamp_page(page, text):
     page.insert_text((x, baseline), text, fontsize=STAMP_FONT_SIZE, fontname="helv")
 
 
-def cut_sides(pdf_bytes, pages, stamps):
-    """Copy 1-based `pages` in order into a new PDF, stamping each from `stamps`."""
+def _strike_out(page, y_ranges):
+    """Mark blocks of scenes that are not on this day: a light grey wash, an X
+    through the block and a small label. The text stays legible underneath."""
+    width, height = page.rect.width, page.rect.height
+    for y0, y1 in y_ranges:
+        top = max(0.0, y0 - 2)
+        bottom = min(y1 - 2, height - STRIKE_BOTTOM_MARGIN)
+        if bottom - top < STRIKE_MIN_HEIGHT:
+            continue
+        rect = fitz.Rect(STRIKE_SIDE_MARGIN, top, width - STRIKE_SIDE_MARGIN, bottom)
+        shape = page.new_shape()
+        shape.draw_rect(rect)
+        shape.finish(fill=(0.5, 0.5, 0.5), fill_opacity=0.18, color=None)
+        shape.draw_line(rect.top_left, rect.bottom_right)
+        shape.draw_line(rect.top_right, rect.bottom_left)
+        shape.finish(color=(0.25, 0.25, 0.25), width=1.2, closePath=False)
+        shape.commit()
+        label_width = fitz.Font("helv").text_length(STRIKE_LABEL, fontsize=8)
+        page.insert_text((rect.x1 - label_width - STRIKE_LABEL_RIGHT_GAP, rect.y0 + 11), STRIKE_LABEL,
+                         fontsize=8, fontname="helv", color=(0.25, 0.25, 0.25))
+
+
+def cut_sides(pdf_bytes, pages, stamps, strikes=None):
+    """Copy 1-based `pages` in order into a new PDF, stamping each from `stamps`.
+    `strikes` maps a source page to [(y0, y1), ...] blocks to strike out."""
     if not pages:
         raise SidesError("no_pages", "No script pages to cut.")
     if len(set(pages)) != len(pages):
@@ -168,6 +196,8 @@ def cut_sides(pdf_bytes, pages, stamps):
             if number < 1 or number > src.page_count:
                 raise ValueError(f"Page {number} is outside the script ({src.page_count} pages).")
             out.insert_pdf(src, from_page=number - 1, to_page=number - 1)
+            if strikes and strikes.get(number):
+                _strike_out(out[-1], strikes[number])
             text = stamps.get(number)
             if text:
                 _stamp_page(out[-1], text)
@@ -419,13 +449,15 @@ def generate(day_id, user_id, changed_only=False):
     if not selection["pages"]:
         raise SidesError("no_pages", "None of this day's scenes could be found in the script PDF.")
 
+    on_this_day = {normalize_scene_number(s.get("scene_number")) for s in scenes}
+    strikes = strike_ranges(scan["regions"], selection["pages"], on_this_day)
     shoot_date = str(day["shoot_date"])[:10] if day["shoot_date"] else None
     stamps = {
         page: stamp_text(day["day_number"], shoot_date, labels, source["revision_label"])
         for page, labels in selection["scenes_by_page"].items()
     }
     try:
-        pdf = cut_sides(pdf_bytes, selection["pages"], stamps)
+        pdf = cut_sides(pdf_bytes, selection["pages"], stamps, strikes)
     except SidesError:
         raise
     except Exception as exc:
