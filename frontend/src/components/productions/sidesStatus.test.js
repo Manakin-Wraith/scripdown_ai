@@ -19,7 +19,7 @@ test('downloadNotice names unpaged scenes and dropped pages, or is null', () => 
   assert.equal(downloadNotice(undefined), null);
   assert.equal(
     downloadNotice({ unpaged: ['4', '9'], dropped: [] }),
-    'Scenes without page numbers were left out: 4, 9.',
+    'Scenes not found in the script PDF were left out: 4, 9.',
   );
   assert.equal(
     downloadNotice({ unpaged: [], dropped: ['12', '13'] }),
@@ -27,7 +27,7 @@ test('downloadNotice names unpaged scenes and dropped pages, or is null', () => 
   );
   assert.equal(
     downloadNotice({ unpaged: ['4'], dropped: ['12'] }),
-    'Scenes without page numbers were left out: 4. Pages beyond the end of the script PDF were left out: 12.',
+    'Scenes not found in the script PDF were left out: 4. Pages beyond the end of the script PDF were left out: 12.',
   );
 });
 

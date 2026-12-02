@@ -11,10 +11,10 @@ from services.revision_service import is_script_owned_path
 from services.sides_pages import (
     evaluate_staleness,
     revision_label,
-    scene_label,
     select_pages,
     stamp_text,
 )
+from services.sides_locator import normalize_scene_number, scan_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -226,8 +226,6 @@ def _snapshot_entry(scene):
         "scene_id": scene["id"],
         "scene_number": scene.get("scene_number"),
         "revision_number": scene.get("revision_number") or 0,
-        "page_start": scene.get("page_start"),
-        "page_end": scene.get("page_end"),
     }
 
 
@@ -256,7 +254,7 @@ def _scenes_by_day(supabase, days):
     """day_id -> snapshot entries for its current scenes in sort_order.
     Scenes are read by script (a short id list) and joined here. A day-scene
     link whose scene row is gone, or whose scene is omitted (a revision keeps
-    an omitted scene's old page numbers), counts as off the day."""
+    an omitted scene's stale position), counts as off the day."""
     day_ids = [d["day_id"] for d in days]
     script_ids = list({d["script_id"] for d in days})
     links = _fetch_all(
@@ -267,7 +265,7 @@ def _scenes_by_day(supabase, days):
     )
     scenes = _fetch_all(
         lambda: supabase.table("scenes")
-        .select("id, scene_number, scene_order, revision_number, page_start, page_end, is_omitted")
+        .select("id, scene_number, scene_order, revision_number, is_omitted")
         .in_("script_id", script_ids),
         "id",
     )
@@ -315,7 +313,6 @@ def _build_status(scenes, issue, source_entry):
         "added_scenes": [],
         "removed_scenes": [],
         "newer_version": False,
-        "unpaged_scenes": [scene_label(s["scene_number"]) for s in scenes if s["page_start"] is None],
     }
     if issue:
         status["latest_issue"] = {
@@ -333,9 +330,9 @@ def _build_status(scenes, issue, source_entry):
         raise error
     if error:
         status.update(available=False, reason="source_missing", message=error.message)
-    elif not any(s["page_start"] is not None for s in scenes):
+    elif not scenes:
         status.update(available=False, reason="no_pages",
-                      message="None of this day's scenes have script pages.")
+                      message="This day has no scenes to print.")
     return status
 
 
@@ -377,16 +374,27 @@ def _changed_or_added(issue, scenes):
     ]
 
 
-def _page_count(pdf_bytes):
+def _scan_pdf(pdf_bytes):
+    """Where each printed scene sits in the PDF (see sides_locator)."""
     try:
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        return scan_pdf(pdf_bytes)
     except Exception as exc:
-        logger.warning("Sides: stored script PDF could not be opened: %s", exc)
+        logger.warning("Sides: stored script PDF could not be read: %s", exc)
         raise SidesError("storage_error", "The stored script PDF could not be read.") from exc
-    try:
-        return doc.page_count
-    finally:
-        doc.close()
+
+
+def _place_scenes(scenes, ranges):
+    """Copies of `scenes` with page_start/page_end set to where the scene's
+    printed number is found in the PDF (None when it is not found there).
+    The scenes table's own page numbers are the parser's estimate, not PDF
+    pages, so they are never used for cutting."""
+    placed = []
+    for scene in scenes:
+        found = ranges.get(normalize_scene_number(scene.get("scene_number")))
+        placed.append({**scene,
+                       "page_start": found[0] if found else None,
+                       "page_end": found[1] if found else None})
+    return placed
 
 
 def generate(day_id, user_id, changed_only=False):
@@ -406,9 +414,10 @@ def generate(day_id, user_id, changed_only=False):
 
     source = resolve_source(supabase, day["script_id"])
     pdf_bytes = download_source(supabase, source["storage_path"])
-    selection = select_pages(to_print, _page_count(pdf_bytes))
+    scan = _scan_pdf(pdf_bytes)
+    selection = select_pages(_place_scenes(to_print, scan["ranges"]), scan["page_count"])
     if not selection["pages"]:
-        raise SidesError("no_pages", "None of these scenes have pages in the script PDF.")
+        raise SidesError("no_pages", "None of this day's scenes could be found in the script PDF.")
 
     shoot_date = str(day["shoot_date"])[:10] if day["shoot_date"] else None
     stamps = {

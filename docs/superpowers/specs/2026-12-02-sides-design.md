@@ -125,3 +125,10 @@ A day's sides are **out of date** when, comparing the latest issued record to no
 - Both per-day sides routes require script-level access (403, reason `forbidden`).
 - A production-wide status route was added (it still sends all day ids in one URL).
 - A `latest_shooting_day_sides` view and paged reads were added to read the latest record per day.
+
+## Fix after release: pages come from the PDF, not the scenes table
+
+Found on the first real download (Video Village, Day 2): `scenes.page_start` and `page_end` are the parser's screenplay-page estimate, not PDF page positions (25 PDF pages, stored pages 1-9), so the cut pages did not match the day's scenes. The "Page selection" section above assumed they were PDF pages; that assumption was wrong and is superseded.
+
+`services/sides_locator.py` now scans the stored PDF at generation time: a scene heading is a text block shaped `13 / INT. HOUSE - NIGHT / 13`. A scene runs from its heading's page to the next heading's page, including that page only if the scene's text continues onto it. A scene whose printed number is not found is reported in `X-Sides-Unpaged` (the toast says "not found in the script PDF") and left out; if none are found the request fails with `no_pages`. The stored page fields are ignored for cutting and are no longer written to the issued snapshot. Day status no longer reports `unpaged_scenes`, and `no_pages` in status now means the day has no scenes. Pages stay in the day's scene (schedule) order.
+

@@ -27,12 +27,12 @@ export function canDownloadChangedOnly(status) {
 }
 
 /**
- * Toast text after a download: `unpaged` are scene numbers, `dropped` are page numbers.
+ * Toast text after a download: `unpaged` are scene numbers not found in the PDF, `dropped` are page numbers.
  * Null when nothing was left out.
  */
 export function downloadNotice({ unpaged = [], dropped = [] } = {}) {
   const notes = [];
-  if (unpaged.length) notes.push(`Scenes without page numbers were left out: ${unpaged.join(', ')}.`);
+  if (unpaged.length) notes.push(`Scenes not found in the script PDF were left out: ${unpaged.join(', ')}.`);
   if (dropped.length) notes.push(`Pages beyond the end of the script PDF were left out: ${dropped.join(', ')}.`);
   return notes.length ? notes.join(' ') : null;
 }
