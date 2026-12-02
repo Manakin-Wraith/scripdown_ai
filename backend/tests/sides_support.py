@@ -7,9 +7,10 @@ from types import SimpleNamespace
 
 
 class MockTable:
-    def __init__(self, name, store):
+    def __init__(self, name, store, select_counts=None):
         self.name = name
         self.store = store
+        self.select_counts = select_counts if select_counts is not None else {}
         self._filters = {}
         self._payload = None
         self._op = None
@@ -17,6 +18,7 @@ class MockTable:
         self._limit = None
 
     def select(self, *_a, **_k):
+        self.select_counts[self.name] = self.select_counts.get(self.name, 0) + 1
         self._op = "select"; return self
 
     def insert(self, data):
@@ -93,6 +95,7 @@ class MockSupabase:
     def __init__(self, store=None):
         self.store = store if store is not None else {}
         self.storage = MockStorage()
+        self.select_counts = {}  # table name -> number of select queries run
 
     def table(self, name):
-        return MockTable(name, self.store)
+        return MockTable(name, self.store, self.select_counts)

@@ -1,7 +1,20 @@
-"""Shoot-day sides: find the current script PDF and cut stamped pages from it."""
+"""Shoot-day sides: find the current script PDF, cut stamped pages from it,
+record each issue, and say when an issued set has gone out of date."""
+import logging
+
 import fitz  # PyMuPDF
 
-from services.sides_pages import revision_label
+from db.supabase_client import get_supabase_admin
+from services import call_sheet_service
+from services.sides_pages import (
+    evaluate_staleness,
+    revision_label,
+    scene_label,
+    select_pages,
+    stamp_text,
+)
+
+logger = logging.getLogger(__name__)
 
 BUCKET = "scripts"
 STAMP_FONT_SIZE = 8
@@ -20,29 +33,61 @@ class SidesError(Exception):
 
 def resolve_source(supabase, script_id):
     """Pick the PDF that sides are cut from for a script."""
-    script_rows = (
+    found = _sources_by_script(supabase, [script_id])[script_id]
+    if found["error"]:
+        raise found["error"]
+    return found["source"]
+
+
+def _sources_by_script(supabase, script_ids):
+    """script_id -> {"source", "error", "latest_version_number"}, in two queries.
+
+    Exactly one of source (resolve_source's dict) and error (a SidesError) is set.
+    """
+    script_ids = list(script_ids)
+    scripts = (
         supabase.table("scripts")
         .select("id, file_path, preview_pdf_path")
-        .eq("id", script_id)
-        .limit(1)
+        .in_("id", script_ids)
         .execute()
         .data
+        or []
     )
-    if not script_rows:
-        raise SidesError("not_found", "Script not found.")
-    script = script_rows[0]
-
-    latest_rows = (
+    versions = (
         supabase.table("script_versions")
-        .select("id, version_number, revision_color, pdf_path")
-        .eq("script_id", script_id)
-        .order("version_number", desc=True)
-        .limit(1)
+        .select("id, script_id, version_number, revision_color, pdf_path")
+        .in_("script_id", script_ids)
         .execute()
         .data
+        or []
     )
-    if latest_rows:
-        latest = latest_rows[0]
+    scripts_by_id = {s["id"]: s for s in scripts}
+    latest_by_script = {}
+    for v in versions:
+        current = latest_by_script.get(v["script_id"])
+        if current is None or (v.get("version_number") or 0) > (current.get("version_number") or 0):
+            latest_by_script[v["script_id"]] = v
+
+    result = {}
+    for script_id in script_ids:
+        latest = latest_by_script.get(script_id)
+        entry = {
+            "source": None,
+            "error": None,
+            "latest_version_number": latest["version_number"] if latest else None,
+        }
+        try:
+            entry["source"] = _source_from_rows(scripts_by_id.get(script_id), latest)
+        except SidesError as exc:
+            entry["error"] = exc
+        result[script_id] = entry
+    return result
+
+
+def _source_from_rows(script, latest):
+    if not script:
+        raise SidesError("not_found", "Script not found.")
+    if latest:
         if not latest.get("pdf_path"):
             raise SidesError(
                 "source_missing",
@@ -73,7 +118,8 @@ def download_source(supabase, storage_path):
     try:
         data = supabase.storage.from_(BUCKET).download(storage_path)
     except Exception as exc:
-        raise SidesError("storage_error", f"Could not download the script PDF: {exc}") from exc
+        logger.warning("Sides: downloading %s from storage failed: %s", storage_path, exc)
+        raise SidesError("storage_error", "Could not download the script PDF.") from exc
     if not data:
         raise SidesError("storage_error", "The script PDF is empty or missing in storage.")
     return data
@@ -116,3 +162,240 @@ def cut_sides(pdf_bytes, pages, stamps):
     finally:
         out.close()
         src.close()
+
+
+# ---- day data ----
+
+def _load_day(supabase, day_id):
+    days = (
+        supabase.table("shooting_days")
+        .select("id, schedule_id, day_number, shoot_date")
+        .eq("id", day_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+    if not days:
+        raise SidesError("not_found", "Shooting day not found.")
+    day = days[0]
+    schedules = (
+        supabase.table("shooting_schedules")
+        .select("script_id")
+        .eq("id", day.get("schedule_id"))
+        .limit(1)
+        .execute()
+        .data
+    )
+    if not schedules:
+        raise SidesError("not_found", "Shooting day not found.")
+    return {
+        "day_id": day["id"],
+        "day_number": day.get("day_number"),
+        "shoot_date": day.get("shoot_date"),
+        "script_id": schedules[0].get("script_id"),
+    }
+
+
+def _snapshot_entry(scene):
+    return {
+        "scene_id": scene["id"],
+        "scene_number": scene.get("scene_number"),
+        "revision_number": scene.get("revision_number") or 0,
+        "page_start": scene.get("page_start"),
+        "page_end": scene.get("page_end"),
+    }
+
+
+def _scenes_by_day(supabase, day_ids):
+    """day_id -> snapshot entries for its current scenes in sort_order, in two
+    queries. A day-scene link whose scene row is gone is skipped."""
+    links = (
+        supabase.table("shooting_day_scenes")
+        .select("shooting_day_id, scene_id, sort_order")
+        .in_("shooting_day_id", day_ids)
+        .execute()
+        .data
+        or []
+    )
+    scene_ids = list({link["scene_id"] for link in links})
+    scenes = (
+        supabase.table("scenes")
+        .select("id, scene_number, scene_order, revision_number, page_start, page_end")
+        .in_("id", scene_ids)
+        .execute()
+        .data
+        or []
+    ) if scene_ids else []
+    scenes_by_id = {s["id"]: s for s in scenes}
+
+    result = {day_id: [] for day_id in day_ids}
+    links.sort(key=lambda link: (link.get("sort_order") is None, link.get("sort_order") or 0))
+    for link in links:
+        scene = scenes_by_id.get(link["scene_id"])
+        if scene:
+            result[link["shooting_day_id"]].append(_snapshot_entry(scene))
+    return result
+
+
+def _latest_issues(supabase, day_ids):
+    """day_id -> its most recent shooting_day_sides row (highest generated_at)."""
+    rows = (
+        supabase.table("shooting_day_sides")
+        .select("shooting_day_id, version_number, revision_label, scene_snapshot, "
+                "generated_by, generated_at")
+        .in_("shooting_day_id", day_ids)
+        .execute()
+        .data
+        or []
+    )
+    latest = {}
+    for row in rows:
+        current = latest.get(row["shooting_day_id"])
+        if current is None or (row.get("generated_at") or "") > (current.get("generated_at") or ""):
+            latest[row["shooting_day_id"]] = row
+    return latest
+
+
+def _issued_snapshot(issue):
+    return [
+        {**entry, "revision_number": entry.get("revision_number") or 0}
+        for entry in (issue.get("scene_snapshot") or [])
+    ]
+
+
+# ---- status ----
+
+def _build_status(scenes, issue, source_entry):
+    status = {
+        "available": True,
+        "reason": None,
+        "message": None,
+        "latest_issue": None,
+        "out_of_date": False,
+        "changed_scenes": [],
+        "added_scenes": [],
+        "removed_scenes": [],
+        "newer_version": False,
+        "unpaged_scenes": [scene_label(s["scene_number"]) for s in scenes if s["page_start"] is None],
+    }
+    if issue:
+        status["latest_issue"] = {
+            "generated_at": issue.get("generated_at"),
+            "revision_label": issue.get("revision_label"),
+            "generated_by": issue.get("generated_by"),
+        }
+        status.update(evaluate_staleness(
+            _issued_snapshot(issue), scenes,
+            issue.get("version_number"), source_entry["latest_version_number"],
+        ))
+
+    error = source_entry["error"]
+    if error and error.code != "source_missing":
+        raise error
+    if error:
+        status.update(available=False, reason="source_missing", message=error.message)
+    elif not any(s["page_start"] is not None for s in scenes):
+        status.update(available=False, reason="no_pages",
+                      message="None of this day's scenes have script pages.")
+    return status
+
+
+def _statuses_for_days(supabase, days):
+    if not days:
+        return {}
+    day_ids = [d["day_id"] for d in days]
+    scenes_by_day = _scenes_by_day(supabase, day_ids)
+    issues = _latest_issues(supabase, day_ids)
+    sources = _sources_by_script(supabase, {d["script_id"] for d in days})
+    return {
+        d["day_id"]: _build_status(scenes_by_day[d["day_id"]], issues.get(d["day_id"]),
+                                   sources[d["script_id"]])
+        for d in days
+    }
+
+
+def get_status(day_id):
+    supabase = get_supabase_admin()
+    day = _load_day(supabase, day_id)
+    return _statuses_for_days(supabase, [day])[day_id]
+
+
+def get_production_statuses(production_id, user_id):
+    """day_id -> get_status shape for every day the user can see, in bulk queries."""
+    days = call_sheet_service.list_shoot_days(production_id, user_id)
+    return _statuses_for_days(get_supabase_admin(), days)
+
+
+# ---- generation ----
+
+def _changed_or_added(issue, scenes):
+    if not issue:
+        return []
+    issued = {s["scene_id"]: s["revision_number"] for s in _issued_snapshot(issue)}
+    return [
+        s for s in scenes
+        if s["scene_id"] not in issued or issued[s["scene_id"]] != s["revision_number"]
+    ]
+
+
+def _page_count(pdf_bytes):
+    try:
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    except Exception as exc:
+        logger.warning("Sides: stored script PDF could not be opened: %s", exc)
+        raise SidesError("storage_error", "The stored script PDF could not be read.") from exc
+    try:
+        return doc.page_count
+    finally:
+        doc.close()
+
+
+def generate(day_id, user_id, changed_only=False):
+    """Cut the day's sides PDF and record the issue (full current day snapshot)."""
+    supabase = get_supabase_admin()
+    day = _load_day(supabase, day_id)
+    scenes = _scenes_by_day(supabase, [day_id])[day_id]
+    if not scenes:
+        raise SidesError("no_pages", "This day has no scenes to print.")
+
+    to_print = scenes
+    if changed_only:
+        to_print = _changed_or_added(_latest_issues(supabase, [day_id]).get(day_id), scenes)
+        if not to_print:
+            raise SidesError("nothing_changed",
+                             "No scenes have changed or been added since sides were last issued.")
+
+    source = resolve_source(supabase, day["script_id"])
+    pdf_bytes = download_source(supabase, source["storage_path"])
+    selection = select_pages(to_print, _page_count(pdf_bytes))
+    if not selection["pages"]:
+        raise SidesError("no_pages", "None of these scenes have pages in the script PDF.")
+
+    shoot_date = str(day["shoot_date"])[:10] if day["shoot_date"] else None
+    stamps = {
+        page: stamp_text(day["day_number"], shoot_date, labels, source["revision_label"])
+        for page, labels in selection["scenes_by_page"].items()
+    }
+    try:
+        pdf = cut_sides(pdf_bytes, selection["pages"], stamps)
+    except SidesError:
+        raise
+    except Exception as exc:
+        logger.exception("Sides: cutting pages for day %s failed", day_id)
+        raise SidesError("storage_error", "The stored script PDF could not be read.") from exc
+
+    supabase.table("shooting_day_sides").insert({
+        "shooting_day_id": day_id,
+        "script_version_id": source["version_id"],
+        "version_number": source["version_number"],
+        "revision_label": source["revision_label"],
+        "scene_snapshot": scenes,
+        "generated_by": user_id,
+    }).execute()
+
+    return {
+        "pdf": pdf,
+        "filename": f"Sides - Day {day['day_number']} - {shoot_date or 'undated'}.pdf",
+        "unpaged_scenes": selection["unpaged"],
+        "dropped_pages": selection["dropped_pages"],
+    }

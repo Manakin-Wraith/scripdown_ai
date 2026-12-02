@@ -134,3 +134,369 @@ def test_download_source_empty_is_storage_error():
     with pytest.raises(SidesError) as exc:
         download_source(MockSupabase(), "missing.pdf")
     assert exc.value.code == "storage_error"
+
+
+# ---- status and generation ----
+
+import services.sides_service as svc  # noqa: E402
+
+SIX_PAGE_PDF = _make_pdf(6)
+
+
+def _scene(sid, number, rev, start, end=None):
+    return {"id": sid, "scene_number": number, "scene_order": 0,
+            "revision_number": rev, "page_start": start, "page_end": end}
+
+
+def _world(day_scenes=("sc1", "sc2", "sc3"), versions=None, issues=(), shoot_date="2026-12-14",
+           pdf=SIX_PAGE_PDF):
+    """One script s1 on one schedule; day d1 (Day 3) carries `day_scenes` in order."""
+    if versions is None:
+        versions = [_version("v1", 1, "s1/revisions/v1.pdf", "blue")]
+    store = {
+        "scripts": [{"id": "s1", "file_path": "s1/orig.pdf", "preview_pdf_path": None,
+                     "production_id": "p1"}],
+        "script_versions": list(versions),
+        "shooting_schedules": [{"id": "sch1", "script_id": "s1"}],
+        "shooting_days": [{"id": "d1", "schedule_id": "sch1", "day_number": 3,
+                           "shoot_date": shoot_date}],
+        "scenes": [_scene("sc1", "14", 0, 1, 2), _scene("sc2", "15", None, 2, 3),
+                   _scene("sc3", "16", 1, 5)],
+        "shooting_day_scenes": [{"shooting_day_id": "d1", "scene_id": sid, "sort_order": i}
+                                for i, sid in enumerate(day_scenes)],
+        "shooting_day_sides": list(issues),
+    }
+    db = MockSupabase(store)
+    if pdf is not None:
+        db.storage.from_("scripts").files["s1/revisions/v1.pdf"] = pdf
+    return db
+
+
+def _issue(snapshot, generated_at="2026-12-10T10:00:00+00:00", day_id="d1", version_number=1):
+    return {"id": f"iss-{day_id}-{generated_at}", "shooting_day_id": day_id,
+            "script_version_id": "v1", "version_number": version_number,
+            "revision_label": "Blue rev", "scene_snapshot": snapshot, "generated_by": "u0",
+            "generated_at": generated_at}
+
+
+def _snap(sid, number, rev, start, end=None):
+    return {"scene_id": sid, "scene_number": number, "revision_number": rev,
+            "page_start": start, "page_end": end}
+
+
+FULL_SNAPSHOT = [_snap("sc1", "14", 0, 1, 2), _snap("sc2", "15", 0, 2, 3), _snap("sc3", "16", 1, 5)]
+
+
+@pytest.fixture
+def use_db(monkeypatch):
+    def _use(db):
+        monkeypatch.setattr(svc, "get_supabase_admin", lambda: db)
+        return db
+    return _use
+
+
+def _page_texts(pdf_bytes):
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        return [p.get_text() for p in doc]
+    finally:
+        doc.close()
+
+
+def test_generate_records_issue_with_full_day_snapshot(use_db):
+    db = use_db(_world())
+    result = svc.generate("d1", "u1")
+
+    texts = _page_texts(result["pdf"])
+    assert [t.split("\n")[0] for t in texts] == ["PAGE 1", "PAGE 2", "PAGE 3", "PAGE 5"]
+    assert "Day 3 · Mon 14 Dec · Sc 14, 15 · Blue rev" in texts[1]
+    assert result["filename"] == "Sides - Day 3 - 2026-12-14.pdf"
+    assert result["unpaged_scenes"] == [] and result["dropped_pages"] == []
+
+    (row,) = db.store["shooting_day_sides"]
+    assert row["shooting_day_id"] == "d1"
+    assert row["script_version_id"] == "v1"
+    assert row["version_number"] == 1
+    assert row["revision_label"] == "Blue rev"
+    assert row["generated_by"] == "u1"
+    assert row["scene_snapshot"] == FULL_SNAPSHOT  # null revision_number stored as 0
+
+
+def test_generate_empty_day_raises_no_pages(use_db):
+    db = use_db(_world(day_scenes=()))
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1")
+    assert exc.value.code == "no_pages"
+    assert db.store["shooting_day_sides"] == []
+
+
+def test_generate_all_scenes_unpaged_raises_no_pages(use_db):
+    db = _world()
+    db.store["scenes"] = [_scene(s["id"], s["scene_number"], 0, None) for s in db.store["scenes"]]
+    use_db(db)
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1")
+    assert exc.value.code == "no_pages"
+
+
+def test_generate_unknown_day_is_not_found(use_db):
+    use_db(_world())
+    with pytest.raises(SidesError) as exc:
+        svc.generate("nope", "u1")
+    assert exc.value.code == "not_found"
+
+
+def test_generate_changed_only_cuts_only_changed_scenes_pages(use_db):
+    db = _world(issues=[_issue(FULL_SNAPSHOT)])
+    db.store["scenes"][2]["revision_number"] = 2  # scene 16 revised
+    use_db(db)
+
+    result = svc.generate("d1", "u1", changed_only=True)
+
+    texts = _page_texts(result["pdf"])
+    assert len(texts) == 1
+    assert "PAGE 5" in texts[0] and "Sc 16" in texts[0]
+    new_row = db.store["shooting_day_sides"][-1]
+    assert [s["scene_id"] for s in new_row["scene_snapshot"]] == ["sc1", "sc2", "sc3"]
+    assert new_row["scene_snapshot"][2]["revision_number"] == 2
+
+
+def test_generate_changed_only_includes_added_scenes(use_db):
+    use_db(_world(issues=[_issue(FULL_SNAPSHOT[:2])]))
+    texts = _page_texts(svc.generate("d1", "u1", changed_only=True)["pdf"])
+    assert len(texts) == 1 and "PAGE 5" in texts[0]
+
+
+def test_generate_changed_only_without_changes_raises_nothing_changed(use_db):
+    db = use_db(_world(issues=[_issue(FULL_SNAPSHOT)]))
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1", changed_only=True)
+    assert exc.value.code == "nothing_changed"
+    assert len(db.store["shooting_day_sides"]) == 1
+
+
+def test_generate_changed_only_without_previous_issue_raises_nothing_changed(use_db):
+    use_db(_world())
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1", changed_only=True)
+    assert exc.value.code == "nothing_changed"
+
+
+def test_generate_missing_storage_file_is_storage_error(use_db):
+    db = use_db(_world(pdf=None))
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1")
+    assert exc.value.code == "storage_error"
+    assert db.store["shooting_day_sides"] == []
+
+
+def test_generate_download_exception_message_hides_raw_error(use_db):
+    db = use_db(_world())
+    db.storage.from_("scripts").error = RuntimeError("secret bucket detail")
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1")
+    assert exc.value.code == "storage_error"
+    assert "secret bucket detail" not in exc.value.message
+
+
+def test_generate_corrupt_pdf_is_storage_error(use_db):
+    db = use_db(_world(pdf=b"not a pdf at all"))
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1")
+    assert exc.value.code == "storage_error"
+    assert db.store["shooting_day_sides"] == []
+
+
+def test_generate_source_missing_propagates(use_db):
+    use_db(_world(versions=[_version("v1", 1, None)]))
+    with pytest.raises(SidesError) as exc:
+        svc.generate("d1", "u1")
+    assert exc.value.code == "source_missing"
+
+
+def test_generate_corrupt_page_end_is_dropped_not_a_hang(use_db):
+    db = _world()
+    db.store["scenes"][2]["page_end"] = 10_000_000  # corrupt range on scene 16
+    use_db(db)
+    result = svc.generate("d1", "u1")
+    assert len(_page_texts(result["pdf"])) == 5  # pages 1, 2, 3, 5, 6
+    assert result["dropped_pages"][0] == 7
+
+
+def test_generate_stamps_with_null_date_and_null_scene_number(use_db):
+    db = _world(shoot_date=None)
+    db.store["scenes"][0]["scene_number"] = None
+    use_db(db)
+    result = svc.generate("d1", "u1")
+    assert "Day 3 · Sc ? · Blue rev" in _page_texts(result["pdf"])[0]
+    assert result["filename"] == "Sides - Day 3 - undated.pdf"
+
+
+def test_generate_date_with_time_part_is_stamped(use_db):
+    use_db(_world(shoot_date="2026-12-14T00:00:00"))
+    result = svc.generate("d1", "u1")
+    assert "Mon 14 Dec" in _page_texts(result["pdf"])[0]
+    assert result["filename"] == "Sides - Day 3 - 2026-12-14.pdf"
+
+
+def test_generate_skips_day_scene_deleted_from_scenes_table(use_db):
+    db = _world()
+    db.store["scenes"] = [s for s in db.store["scenes"] if s["id"] != "sc2"]
+    use_db(db)
+    result = svc.generate("d1", "u1")
+    snapshot = db.store["shooting_day_sides"][0]["scene_snapshot"]
+    assert [s["scene_id"] for s in snapshot] == ["sc1", "sc3"]
+    assert len(_page_texts(result["pdf"])) == 3
+
+
+def test_get_status_never_issued_is_not_out_of_date(use_db):
+    use_db(_world())
+    assert svc.get_status("d1") == {
+        "available": True, "reason": None, "message": None, "latest_issue": None,
+        "out_of_date": False, "changed_scenes": [], "added_scenes": [], "removed_scenes": [],
+        "newer_version": False, "unpaged_scenes": [],
+    }
+
+
+def test_get_status_after_revision_flags_changed_scenes(use_db):
+    db = _world(issues=[_issue(FULL_SNAPSHOT, "2026-12-10T10:00:00+00:00"),
+                        _issue([_snap("sc1", "14", 0, 1, 2)], "2026-12-01T09:00:00+00:00")])
+    db.store["scenes"][0]["revision_number"] = 1
+    use_db(db)
+    status = svc.get_status("d1")
+    assert status["available"] is True
+    assert status["latest_issue"] == {"generated_at": "2026-12-10T10:00:00+00:00",
+                                      "revision_label": "Blue rev", "generated_by": "u0"}
+    assert status["out_of_date"] is True
+    assert status["changed_scenes"] == ["14"]
+    assert status["added_scenes"] == [] and status["removed_scenes"] == []
+
+
+def test_get_status_null_revision_matches_snapshot_zero(use_db):
+    # scene 15 has revision_number None now; the snapshot recorded 0
+    use_db(_world(issues=[_issue(FULL_SNAPSHOT)]))
+    status = svc.get_status("d1")
+    assert status["out_of_date"] is False and status["changed_scenes"] == []
+
+
+def test_get_status_newer_version_alone_is_not_out_of_date(use_db):
+    db = _world(issues=[_issue(FULL_SNAPSHOT)])
+    db.store["script_versions"].append(_version("v2", 2, "s1/revisions/v2.pdf", "pink"))
+    use_db(db)
+    status = svc.get_status("d1")
+    assert status["newer_version"] is True
+    assert status["out_of_date"] is False
+
+
+def test_get_status_removed_scene_row_deleted_from_scenes_table(use_db):
+    db = _world(issues=[_issue(FULL_SNAPSHOT)])
+    db.store["scenes"] = [s for s in db.store["scenes"] if s["id"] != "sc2"]
+    use_db(db)
+    status = svc.get_status("d1")
+    assert status["out_of_date"] is True
+    assert status["removed_scenes"] == ["15"]
+
+
+def test_get_status_reports_unpaged_scenes(use_db):
+    db = _world()
+    db.store["scenes"][1]["page_start"] = None
+    use_db(db)
+    status = svc.get_status("d1")
+    assert status["available"] is True
+    assert status["unpaged_scenes"] == ["15"]
+
+
+def test_get_status_source_missing_is_unavailable(use_db):
+    use_db(_world(versions=[_version("v1", 1, None)]))
+    status = svc.get_status("d1")
+    assert status["available"] is False
+    assert status["reason"] == "source_missing"
+    assert "Revision 1" in status["message"]
+
+
+def test_get_status_empty_day_is_no_pages(use_db):
+    use_db(_world(day_scenes=()))
+    status = svc.get_status("d1")
+    assert status["available"] is False and status["reason"] == "no_pages"
+    assert status["message"]
+
+
+def test_get_status_unknown_day_is_not_found(use_db):
+    use_db(_world())
+    with pytest.raises(SidesError) as exc:
+        svc.get_status("nope")
+    assert exc.value.code == "not_found"
+
+
+def _multi_day_world(n_days):
+    """Day d1 as in _world (issued, then scene 14 revised), plus days d2..dn on
+    script s2 (no versions). Even days have an issue; d3 has no scenes."""
+    db = _world(issues=[_issue(FULL_SNAPSHOT)])
+    db.store["scenes"][0]["revision_number"] = 3
+    s = db.store
+    s["scripts"].append({"id": "s2", "file_path": "s2/orig.pdf", "preview_pdf_path": None,
+                         "production_id": "p1"})
+    s["shooting_schedules"].append({"id": "sch2", "script_id": "s2"})
+    for i in range(2, n_days + 1):
+        did = f"d{i}"
+        s["shooting_days"].append({"id": did, "schedule_id": "sch2", "day_number": i,
+                                   "shoot_date": None})
+        if i == 3:
+            continue
+        s["scenes"].append(_scene(f"x{i}", f"{i}0", 0, i))
+        s["shooting_day_scenes"].append({"shooting_day_id": did, "scene_id": f"x{i}",
+                                         "sort_order": 0})
+        if i % 2 == 0:
+            s["shooting_day_sides"].append(
+                _issue([_snap(f"x{i}", f"{i}0", 0, i)], day_id=did, version_number=None))
+    return db
+
+
+def _days_for(db):
+    script_by_schedule = {sch["id"]: sch["script_id"] for sch in db.store["shooting_schedules"]}
+    return [{"day_id": d["id"], "day_number": d["day_number"], "shoot_date": d["shoot_date"],
+             "script_id": script_by_schedule[d["schedule_id"]], "schedule_id": d["schedule_id"]}
+            for d in db.store["shooting_days"]]
+
+
+@pytest.fixture
+def production_db(use_db, monkeypatch):
+    def _make(n_days):
+        db = use_db(_multi_day_world(n_days))
+        calls = []
+
+        def fake_list(production_id, user_id):
+            calls.append((production_id, user_id))
+            return _days_for(db)
+        monkeypatch.setattr(svc.call_sheet_service, "list_shoot_days", fake_list)
+        return db, calls
+    return _make
+
+
+def test_get_production_statuses_matches_get_status_for_each_day(production_db):
+    _db_, calls = production_db(4)
+    statuses = svc.get_production_statuses("p1", "u1")
+    assert calls == [("p1", "u1")]
+    assert set(statuses) == {"d1", "d2", "d3", "d4"}
+    for day_id, status in statuses.items():
+        assert status == svc.get_status(day_id), day_id
+    assert statuses["d1"]["changed_scenes"] == ["14"]
+    assert statuses["d2"]["latest_issue"] is not None
+    assert statuses["d3"]["reason"] == "no_pages"
+
+
+def test_get_production_statuses_query_count_does_not_grow_with_days(production_db):
+    tables = ("scenes", "shooting_day_sides", "shooting_day_scenes", "script_versions", "scripts")
+    counts = []
+    for n in (2, 6):
+        db, _ = production_db(n)
+        svc.get_production_statuses("p1", "u1")
+        counts.append({t: db.select_counts.get(t, 0) for t in tables})
+    assert counts[0] == counts[1]
+    assert counts[0]["scenes"] == 1 and counts[0]["shooting_day_sides"] == 1
+
+
+def test_get_production_statuses_no_days_is_empty(use_db, monkeypatch):
+    use_db(_world())
+    monkeypatch.setattr(svc.call_sheet_service, "list_shoot_days", lambda p, u: [])
+    assert svc.get_production_statuses("p1", "u1") == {}

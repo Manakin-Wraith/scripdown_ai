@@ -52,6 +52,12 @@ def test_pages_beyond_page_count_dropped():
     assert result["dropped_pages"] == [11]
 
 
+def test_corrupt_page_end_is_bounded_by_page_count():
+    result = select_pages([sc("a", "9", 9, 10**12)], 10)
+    assert result["pages"] == [9, 10]
+    assert result["dropped_pages"] == list(range(11, 20))
+
+
 # ---- stamp_text ----
 
 def test_stamp_text_full():

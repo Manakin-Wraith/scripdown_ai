@@ -2,7 +2,7 @@
 from datetime import datetime
 
 
-def _label(scene_number):
+def scene_label(scene_number):
     return "?" if scene_number is None or scene_number == "" else str(scene_number)
 
 
@@ -11,7 +11,8 @@ def select_pages(scenes, page_count):
 
     A scene with no page_end, or page_end before page_start, is one page.
     Each page appears once, at its first use. Pages past page_count are
-    reported in dropped_pages rather than selected.
+    reported in dropped_pages rather than selected. A scene never spans more
+    than page_count pages, so a corrupt page_end is cut short there.
     """
     pages = []
     scenes_by_page = {}
@@ -19,7 +20,7 @@ def select_pages(scenes, page_count):
     dropped = []
 
     for scene in scenes:
-        label = _label(scene.get("scene_number"))
+        label = scene_label(scene.get("scene_number"))
         start = scene.get("page_start")
         if start is None:
             unpaged.append(label)
@@ -27,6 +28,7 @@ def select_pages(scenes, page_count):
         end = scene.get("page_end")
         if end is None or end < start:
             end = start
+        end = min(end, start + max(page_count, 0))
         for page in range(start, end + 1):
             if page < 1 or page > page_count:
                 if page not in dropped:
@@ -52,7 +54,7 @@ def stamp_text(day_number, shoot_date, scene_numbers, revision_label):
     if shoot_date:
         d = datetime.strptime(shoot_date, "%Y-%m-%d")
         parts.append(f"{d:%a} {d.day} {d:%b}")
-    parts.append("Sc " + ", ".join(_label(n) for n in scene_numbers))
+    parts.append("Sc " + ", ".join(scene_label(n) for n in scene_numbers))
     parts.append(revision_label)
     return " · ".join(parts)
 
@@ -76,12 +78,12 @@ def evaluate_staleness(snapshot, current, issued_version_number, latest_version_
     cur = {s["scene_id"]: s for s in current}
 
     changed = [
-        _label(cur[sid].get("scene_number"))
+        scene_label(cur[sid].get("scene_number"))
         for sid, s in snap.items()
         if sid in cur and cur[sid].get("revision_number") != s.get("revision_number")
     ]
-    added = [_label(s.get("scene_number")) for sid, s in cur.items() if sid not in snap]
-    removed = [_label(s.get("scene_number")) for sid, s in snap.items() if sid not in cur]
+    added = [scene_label(s.get("scene_number")) for sid, s in cur.items() if sid not in snap]
+    removed = [scene_label(s.get("scene_number")) for sid, s in snap.items() if sid not in cur]
 
     newer = (
         latest_version_number is not None
