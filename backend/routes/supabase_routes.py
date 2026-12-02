@@ -2792,7 +2792,15 @@ def get_pdf_url(script_id):
 
         file_path = result.data.get('file_path')
         file_name = (result.data.get('file_name') or '')
-        serve_path = result.data.get('preview_pdf_path')
+        # The latest revision's stored PDF wins over the original upload.
+        latest_version = supabase.table('script_versions') \
+            .select('pdf_path') \
+            .eq('script_id', script_id) \
+            .order('version_number', desc=True).limit(1).execute()
+        latest_rows = latest_version.data or []
+        serve_path = latest_rows[0].get('pdf_path') if latest_rows else None
+
+        serve_path = serve_path or result.data.get('preview_pdf_path')
 
         # FDX scripts: generate the screenplay preview PDF on first request.
         if not serve_path and file_name.lower().endswith('.fdx'):
@@ -4541,6 +4549,7 @@ def import_revision(script_id):
             extract_scenes_from_fdx,
             diff_script_versions,
             create_version_record,
+            next_version_number,
             apply_revision_changes
         )
 
@@ -4595,10 +4604,27 @@ def import_revision(script_id):
             }
             
             if apply_changes:
+                # Store the revised PDF first so a failed upload leaves no
+                # version row. FDX revisions have no PDF to store.
+                version_pdf_path = None
+                if not is_fdx:
+                    version_pdf_path = (
+                        f"{script_id}/revisions/v{next_version_number(supabase, script_id)}.pdf"
+                    )
+                    try:
+                        with open(tmp_path, 'rb') as pdf_file:
+                            supabase.storage.from_('scripts').upload(
+                                version_pdf_path, pdf_file.read(),
+                                {'content-type': 'application/pdf', 'upsert': 'true'}
+                            )
+                    except Exception as upload_err:
+                        print(f"Error uploading revision PDF: {upload_err}")
+                        return jsonify({'error': 'Could not store the revised PDF. Please try again.'}), 500
+
                 # Create version record
                 version = create_version_record(
-                    supabase, script_id, revision_color, 
-                    pdf_path=None, notes=notes
+                    supabase, script_id, revision_color,
+                    pdf_path=version_pdf_path, notes=notes
                 )
                 
                 if version:

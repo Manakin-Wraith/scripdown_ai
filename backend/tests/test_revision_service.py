@@ -225,6 +225,20 @@ def test_create_version_record_increments_from_existing():
     assert version["version_number"] == 3
 
 
+def test_next_version_number_empty_table_is_one():
+    assert rs.next_version_number(FakeClient(), "s1") == 1
+
+
+def test_next_version_number_is_max_plus_one():
+    client = FakeClient()
+    client.store["script_versions"] = [
+        {"id": "v1", "script_id": "s1", "version_number": 1},
+        {"id": "v3", "script_id": "s1", "version_number": 3},
+        {"id": "x", "script_id": "other", "version_number": 9},
+    ]
+    assert rs.next_version_number(client, "s1") == 4
+
+
 # ---------------------------------------------------------------------------
 # apply_revision_changes
 # ---------------------------------------------------------------------------

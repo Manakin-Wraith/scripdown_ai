@@ -221,20 +221,23 @@ def extract_scenes_from_fdx(file_path: str) -> List[Dict]:
     return _records(parsed_scenes, full_text)
 
 
+def next_version_number(supabase, script_id: str) -> int:
+    """The version_number the next script_versions row for this script gets."""
+    result = supabase.table('script_versions').select('version_number').eq(
+        'script_id', script_id
+    ).order('version_number', desc=True).limit(1).execute()
+    if result.data:
+        return result.data[0]['version_number'] + 1
+    return 1
+
+
 def create_version_record(supabase, script_id: str, revision_color: str,
                           pdf_path: str = None, notes: str = None) -> Dict:
     """
     Create a new script version record in the database.
     """
-    # Get the next version number
-    result = supabase.table('script_versions').select('version_number').eq(
-        'script_id', script_id
-    ).order('version_number', desc=True).limit(1).execute()
-    
-    next_version = 1
-    if result.data:
-        next_version = result.data[0]['version_number'] + 1
-    
+    next_version = next_version_number(supabase, script_id)
+
     # Create version record
     version_data = {
         'script_id': script_id,
