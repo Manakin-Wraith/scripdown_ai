@@ -21,13 +21,12 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Next steps
 
-1. **Fix the schedule day header layout:** "Day 1" wraps onto two lines and the date, scene-count badge and Sides button crowd one row (screenshot 2026-12-02). See Backlog Now.
-2. **Test the recent fixes on real data:** the call sheet list; adding a location, crew and cast on Video Village Day 2; the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
-3. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
-4. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
-5. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
-6. **Finish slow page loads:** measure `/api/scripts/:id/scenes`, then Supabase advisors and indexes, `select('*')` trimming, caching headers, polling backoff. Remove `CORS_EXTRA_ORIGINS` from Railway.
-7. **Navigation Phase 2 (~3 to 5 days, frontend):** production shell with a Prep / Plan / Output / Admin sidebar, a production switcher, nested routes, one place for team management.
+1. **Test the recent fixes on real data:** the call sheet list; adding a location, crew and cast on Video Village Day 2; the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
+2. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
+3. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
+4. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
+5. **Finish slow page loads:** measure `/api/scripts/:id/scenes`, then Supabase advisors and indexes, `select('*')` trimming, caching headers, polling backoff. Remove `CORS_EXTRA_ORIGINS` from Railway.
+6. **Navigation Phase 2 (~3 to 5 days, frontend):** production shell with a Prep / Plan / Output / Admin sidebar, a production switcher, nested routes, one place for team management.
 
 ## Backlog board
 
@@ -35,7 +34,6 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
-- **Schedule day column header is cramped** — fix on branch `fix/schedule-day-header` (day title + actions on row 1, date on row 2, "Day N" no longer wraps); check it in the browser before merging
 - **Test recent fixes on real data** — call sheet list and adds, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports
 - **Expired plan still active** — check the profile; decide whether to enforce `subscription_expires_at`
 - **Schedule board load speed** — `get_shooting_days` queries once per day
@@ -90,6 +88,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 - **Live PayFast ITN verification** — opportunistic, with the first real transaction
 
 ### Shipped
+- **Schedule day header two-row layout** (shipped 2026-12-03) — PR #13, "Day N" no longer wraps
 
 - **Sides: printable script pages per shoot day** (shipped 2026-12-02) — PRs #10, #11, #12; page lookup from the PDF and strike-out of other scenes added after the first real download; changed-pages reprint and the out-of-date badge still to exercise on a real revision
 - **Cast and crew re-add on call sheets** (shipped 2026-12-01) — 73b9df7
