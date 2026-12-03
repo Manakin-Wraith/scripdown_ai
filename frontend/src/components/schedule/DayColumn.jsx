@@ -129,6 +129,27 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
                             <span className="day-conflict-dot" aria-label="Has an availability conflict" />
                         )}
                     </span>
+                </div>
+                <div className="kanban-col-actions">
+                    <span className="kanban-scene-count">{scenes.length}</span>
+                    <SidesButton dayId={day.id} status={sidesStatus} onOpen={loadSidesStatus} onChanged={loadSidesStatus} compact />
+                    <button
+                        className="kanban-call-sheet-btn"
+                        onClick={() => onOpenCallSheet?.(day)}
+                        title="Call sheet for this day"
+                    >
+                        <ClipboardList size={13} />
+                    </button>
+                    <button
+                        className="kanban-delete-day"
+                        onClick={handleDeleteDay}
+                        disabled={dirty}
+                        title={dirty ? UNSAVED_HINT : 'Delete this day'}
+                    >
+                        <Trash2 size={13} />
+                    </button>
+                </div>
+                <div className="kanban-col-date-row">
                     {editingDate ? (
                         <input
                             ref={dateInputRef}
@@ -153,25 +174,6 @@ const DayColumn = ({ day, hasConflict, conflictScenes, acknowledgedScenes, onRes
                             <span>{localDate ? formatDisplayDate(localDate) : 'Add date'}</span>
                         </button>
                     )}
-                </div>
-                <div className="kanban-col-actions">
-                    <span className="kanban-scene-count">{scenes.length}</span>
-                    <SidesButton dayId={day.id} status={sidesStatus} onOpen={loadSidesStatus} onChanged={loadSidesStatus} compact />
-                    <button
-                        className="kanban-call-sheet-btn"
-                        onClick={() => onOpenCallSheet?.(day)}
-                        title="Call sheet for this day"
-                    >
-                        <ClipboardList size={13} />
-                    </button>
-                    <button
-                        className="kanban-delete-day"
-                        onClick={handleDeleteDay}
-                        disabled={dirty}
-                        title={dirty ? UNSAVED_HINT : 'Delete this day'}
-                    >
-                        <Trash2 size={13} />
-                    </button>
                 </div>
             </div>
 
