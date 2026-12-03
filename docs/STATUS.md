@@ -35,7 +35,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
-- **Schedule day column header is cramped** — "Day 1" wraps to "Day / 1"; date, scene count and Sides share one row; try `white-space: nowrap` on the title, two rows (title + date, then count + actions), a Sides icon or an actions menu, wider columns
+- **Schedule day column header is cramped** — fix on branch `fix/schedule-day-header` (day title + actions on row 1, date on row 2, "Day N" no longer wraps); check it in the browser before merging
 - **Test recent fixes on real data** — call sheet list and adds, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports
 - **Expired plan still active** — check the profile; decide whether to enforce `subscription_expires_at`
 - **Schedule board load speed** — `get_shooting_days` queries once per day

@@ -383,8 +383,10 @@
 /* Column header */
 .kanban-col-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    row-gap: 0.15rem;
     padding: 0.65rem 0.75rem;
     border-bottom: 1px solid var(--border-color);
     background: rgba(255, 255, 255, 0.02);
@@ -397,7 +399,13 @@
     gap: 0.5rem;
 }
 
+.kanban-col-date-row {
+    flex-basis: 100%;
+    margin-left: -0.3rem; /* align the date button's text with "Day N" */
+}
+
 .kanban-day-number {
+    white-space: nowrap;
     font-size: 0.82rem;
     font-weight: 700;
     color: var(--text-primary);
