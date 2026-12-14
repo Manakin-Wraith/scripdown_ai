@@ -48,6 +48,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Next
 
+- **Escape text in report HTML and CSV** — scene text is printed unescaped, and CSV cells can start a formula; found in security review of PR 14
 - **Sides follow-ups** — no size cap on revision PDF upload; FDX-revised scripts have no stored PDF so sides refuse; no highlighting of the day's scenes on shared pages
 - **Sides for multi-script days and per-actor sides** — one script per shoot day today; per-actor sides not built
 - **Call sheet follow-ups** — day button on the schedule is hidden until hover
