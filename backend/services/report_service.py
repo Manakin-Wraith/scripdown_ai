@@ -1282,7 +1282,7 @@ class ReportService:
                         d.get('shoot_date') or '',
                         s.get('scene_number', ''),
                         s.get('int_ext', ''),
-                        s.get('location_canonical') or s.get('setting', ''),
+                        s.get('setting') or s.get('location_canonical') or '',
                         s.get('time_of_day', ''),
                         '',
                         chars,
@@ -1321,7 +1321,7 @@ class ReportService:
                     d.get('shoot_date') or '',
                     s.get('scene_number', ''),
                     s.get('int_ext', ''),
-                    s.get('location_canonical') or s.get('setting', ''),
+                    s.get('setting') or s.get('location_canonical') or '',
                     s.get('time_of_day', ''),
                     format_eighths(s.get('page_length_eighths', 8)),
                     chars,
@@ -1934,7 +1934,7 @@ class ReportService:
                     '<tr>'
                     f'<td>{s.get("scene_number","")}</td>'
                     f'<td>{s.get("int_ext","")}</td>'
-                    f'<td>{s.get("location_canonical") or s.get("setting","")}</td>'
+                    f'<td>{s.get("setting") or s.get("location_canonical") or ""}</td>'
                     f'<td>{s.get("time_of_day","")}</td>'
                     f'<td>{format_eighths(s.get("page_length_eighths",8))}</td>'
                     '</tr>'
@@ -1957,7 +1957,7 @@ class ReportService:
                 '<tr>'
                 f'<td>{s.get("scene_number","")}</td>'
                 f'<td>{s.get("int_ext","")}</td>'
-                f'<td>{s.get("location_canonical") or s.get("setting","")}</td>'
+                f'<td>{s.get("setting") or s.get("location_canonical") or ""}</td>'
                 f'<td>{s.get("time_of_day","")}</td>'
                 f'<td>{format_eighths(s.get("page_length_eighths",8))}</td>'
                 f'<td>{", ".join(c if isinstance(c,str) else c.get("name","") for c in (s.get("characters") or []))}</td>'

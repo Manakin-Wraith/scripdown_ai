@@ -34,7 +34,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
-- **Test recent fixes on real data** — call sheet list and adds, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports
+- **Manual cast reaches scheduling** — missing from schedule, day-out-of-days and cast list; client feedback
+- **Test recent fixes on real data** — call sheet list and adds, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports, set names on the one-liner and shooting schedule
 - **Expired plan still active** — check the profile; decide whether to enforce `subscription_expires_at`
 - **Schedule board load speed** — `get_shooting_days` queries once per day
 - **Revision import gaps** — viewer PDF and `scripts.full_text` stay on the old draft; edits past 5000 characters in one scene go undetected
@@ -88,6 +89,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 - **Live PayFast ITN verification** — opportunistic, with the first real transaction
 
 ### Shipped
+- **Location and set in reports** (shipped 2026-12-14) — one-liner and shooting schedule, PDF and CSV
 - **Schedule day header two-row layout** (shipped 2026-12-03) — PR #13, "Day N" no longer wraps
 
 - **Sides: printable script pages per shoot day** (shipped 2026-12-02) — PRs #10, #11, #12; page lookup from the PDF and strike-out of other scenes added after the first real download; changed-pages reprint and the out-of-date badge still to exercise on a real revision
@@ -105,6 +107,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
+- **2026-12-14 (location and set fix):** one-liner and shooting schedule printed the base place and dropped the set; all four outputs (PDF and CSV) now print the scene's setting. `tests/test_report_set_names.py`; 1266 pass, 1 skipped. Merged to `main`; not yet checked on a real report.
+- **2026-12-14 (client feedback check):** Checked the 11-item client feedback backlog against the code (read only, nothing clicked in a browser). Confirmed: one-liner and shooting schedule reports print the base location without the set, while the schedule and call sheet show both; manually added cast reaches breakdown reports and CSV but not the schedule, day-out-of-days or cast list; no save-and-add-another for crew, no hide-removed-scenes toggle, no logo upload, no per-day scene count per cast member.
 - **2026-12-02 (sides):** merged and deployed (PR #10, e9ee2e6; migration 065 applied): `sides_pages.py`, `sides_service.py`, `sides_routes.py` (per-day status, production-wide status, PDF with `changed_only`), table `shooting_day_sides` and view `latest_shooting_day_sides`. Revision import now stores the revised PDF at `{script_id}/revisions/v{n}-{uuid}.pdf` and the viewer serves it; earlier revisions have no PDF, so sides refuse (409) until re-imported. Staleness fires on scene-level change only. Sides button and menu on the Call Sheet tab and schedule day. Spec `docs/superpowers/specs/2026-12-02-sides-design.md`; detail in BACKLOG.
 - **2026-12-02 (sides page fix):** the first real download showed sides cut the wrong pages, because `scenes.page_start/page_end` are parser estimates, not PDF pages. Pages are now found by scanning the stored PDF for each scene's printed number and heading (`sides_locator.py`); scenes not found are reported and left out. Verified on Video Village Day 2 against the real database and PDF (no issue row written). Branch `fix/sides-locate-pages`.
 - **2026-12-02 (sides strike-out):** sides now strike out scenes that are not on the day (grey wash, X, "NOT THIS DAY" label) on shared pages, using per-scene page regions from `sides_locator.py`. Verified on Video Village Day 2 against the real database and PDF (rendered and viewed; no issue row written). Branch `feat/sides-strike-out`.
