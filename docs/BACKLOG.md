@@ -2762,3 +2762,57 @@ Open:
 - The production-wide status route sends all day ids in one URL.
 - `_load_day` runs twice per request.
 
+---
+
+## Client trial feedback (checked 2026-12-14)
+
+From a client trial. The client did not rank the items; the grouping below is
+our suggested priority. Verdicts come from reading the code, with no browser
+click-through and no rendered PDF. The client's biggest issue was the effort
+routine work takes: repeated saves and backtracking for crew, moving between a
+production and its script, a slow, mouse-heavy app, and location/set
+differences between schedule and reports.
+
+### Daily workflow
+- **Responsiveness** (sluggish in data entry and page transitions). Not
+  verified. Measure page loads, saves and navigation first, starting with
+  adding crew and production/script switching. Known cost: `get_shooting_days`
+  queries once per day.
+- **Crew data entry** (add the next person from the same screen). Confirmed:
+  `CrewAssignmentModal` closes on save (`closeAndRefresh`).
+- **Production and script navigation** (switch easily, return to where you
+  were). Partly: breadcrumbs lead back to the production; position is not kept.
+- **Keyboard shortcuts** (move through forms, save and add next). Mostly
+  confirmed: only the Board and schedule have a few.
+- **Location and set consistency.** Fixed for the one-liner and shooting
+  schedule (PR #14). Location summaries, day location counts and the location
+  filter still group by base place, on purpose.
+
+### Call sheets, reports and breakdown views
+- **Call sheet design** (compact header with production name, shoot date,
+  general call, location; logo upload; customisable header; no wasted pages).
+  Partly: name, date and custom header fields exist; general call is hidden by
+  default; location is a separate section; no logo upload. Layout not rendered.
+- **Report PDF layout** (should feel like a production document; hierarchy,
+  grouping, spacing, page breaks). Client calls it too clinical. Not rendered.
+- **Stripboard** (remove from the active interface). Still present: its own
+  tab and a production overview link. Confirm whether the client means that
+  tab, the Board or the one-liner report.
+- **Revised scripts** (a "Hide removed scenes" toggle). Missing: removed
+  scenes only carry an OMIT badge.
+
+### Cast assignment and scheduling
+- **Manually assign cast to a scene**, keeping screenplay text intact. Partly:
+  "Add Item" under Characters writes `department_items`, which reaches
+  breakdown reports and CSV. Schedule cards, day-out-of-days (`compute_dood`),
+  schedule-day cast and the casting list read `scenes.characters` only.
+- **Flag limited cast appearances** ("2 of 20 scenes" with scene numbers, and
+  earliest/latest planned times). Missing. `shooting_day_scenes` has no planned
+  time, so the times need new data.
+
+### Report output is not escaped (security review of PR #14)
+`report_service.py` puts scene text into HTML unescaped, and WeasyPrint has no
+`url_fetcher`, so injected markup could make the server fetch a URL or possibly
+a local file (not tried). The in-app preview iframe is sandboxed; the print
+view was not checked. CSV cells starting with `=`, `+`, `-` or `@` can run as
+formulas in a spreadsheet.

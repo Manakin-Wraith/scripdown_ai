@@ -2,8 +2,9 @@
 
 Living progress doc. Update it at the end of each work session: Current state, Next steps, the Backlog board and a dated Changelog line. Full detail for every backlog entry lives in `docs/BACKLOG.md` (the long-form file this was split from on 2026-11-18).
 
-## Current state (2026-12-02)
+## Current state (2026-12-14)
 
+- **Parked after the client feedback check; the location and set fix is live (PR #14, 5bf34d5).** The one-liner and shooting schedule keep the set name (not yet checked on a real report). The other client items are recorded in `docs/BACKLOG.md` and not started. Backend tests: 1266 pass, 1 skipped.
 - **Sides are live and working in the app (reported 2026-12-02).** Merged in PRs #10 (e9ee2e6), #11 (page lookup fix) and #12 (strike-out). From a shoot day you download the day's script pages cut from the current revision PDF, in schedule order, with a footer stamp and scenes not on that day struck out; sides go out of date when a revision changes the day's scenes. Open: the schedule day column header is cramped (see Next steps); the changed-pages and out-of-date flows were not exercised against a real revision change. Backend tests: 1254 pass, 1 skipped.
 - **Call sheet fixes are live (73b9df7), not yet clicked through in a browser.** Locations, cast and crew can't be added twice, the editor stays put after edits, the production Call Sheet tab lists every shoot day with its status, and the schedule's Generate menu is readable. Backend tests: 1120 pass, 1 skipped.
 - **Client testing is under way; the 2026-11-30 fixes are live (e639073).** Schedule Save, report access, production pickers, PDF download and omitted scenes, all described below. Backend tests: 1111 pass, 1 skipped.
@@ -21,12 +22,15 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Next steps
 
-1. **Test the recent fixes on real data:** the call sheet list; adding a location, crew and cast on Video Village Day 2; the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
-2. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
-3. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
-4. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
-5. **Finish slow page loads:** measure `/api/scripts/:id/scenes`, then Supabase advisors and indexes, `select('*')` trimming, caching headers, polling backoff. Remove `CORS_EXTRA_ORIGINS` from Railway.
-6. **Navigation Phase 2 (~3 to 5 days, frontend):** production shell with a Prep / Plan / Output / Admin sidebar, a production switcher, nested routes, one place for team management.
+1. **Escape text in report HTML and CSV:** scene text from uploaded scripts is printed unescaped, and PDF generation does not restrict what it fetches.
+2. **Client feedback, daily workflow:** save-and-add-another for crew, and get manually added cast into the schedule, day-out-of-days and cast list.
+3. **Ask the client what "stripboard" means** (the Stripboard tab, the Board or the one-liner report) before removing anything.
+4. **Test the recent fixes on real data:** set names on a one-liner and shooting schedule; the call sheet list; adding a location, crew and cast on Video Village Day 2; the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
+5. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
+6. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
+7. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
+8. **Finish slow page loads:** measure `/api/scripts/:id/scenes`, then Supabase advisors and indexes, `select('*')` trimming, caching headers, polling backoff. Remove `CORS_EXTRA_ORIGINS` from Railway.
+9. **Navigation Phase 2 (~3 to 5 days, frontend):** production shell with a Prep / Plan / Output / Admin sidebar, a production switcher, nested routes, one place for team management.
 
 ## Backlog board
 
@@ -34,7 +38,9 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
+- **Escape text in report HTML and CSV** — scene text is printed unescaped, and CSV cells can start a formula; found in security review of PR 14
 - **Manual cast reaches scheduling** — missing from schedule, day-out-of-days and cast list; client feedback
+- **Crew save and add another** — the window closes after each save; client feedback
 - **Test recent fixes on real data** — call sheet list and adds, Generate menu, schedule Save, two-tab message, PDF download, regenerated reports, set names on the one-liner and shooting schedule
 - **Expired plan still active** — check the profile; decide whether to enforce `subscription_expires_at`
 - **Schedule board load speed** — `get_shooting_days` queries once per day
@@ -48,7 +54,13 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Next
 
-- **Escape text in report HTML and CSV** — scene text is printed unescaped, and CSV cells can start a formula; found in security review of PR 14
+- **Hide removed scenes toggle** — client feedback
+- **Call sheet redesign and logo upload** — compact header, printed layout; client feedback
+- **Report PDF redesign** — client finds it too clinical
+- **Scene count per cast member on a shoot day** — call times need planned scene times, which do not exist; client feedback
+- **Keyboard shortcuts for data entry** — client feedback
+- **Production and script switching** — return to where you were; fold into Navigation Phase 2; client feedback
+- **Remove the stripboard** — confirm which view the client means first
 - **Sides follow-ups** — no size cap on revision PDF upload; FDX-revised scripts have no stored PDF so sides refuse; no highlighting of the day's scenes on shared pages
 - **Sides for multi-script days and per-actor sides** — one script per shoot day today; per-actor sides not built
 - **Call sheet follow-ups** — day button on the schedule is hidden until hover
@@ -108,7 +120,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
-- **2026-12-14 (location and set fix):** one-liner and shooting schedule printed the base place and dropped the set; all four outputs (PDF and CSV) now print the scene's setting. `tests/test_report_set_names.py`; 1266 pass, 1 skipped. Merged to `main`; not yet checked on a real report.
+- **2026-12-14 (parked):** recorded the 11 client feedback items and what the code shows for each in `docs/BACKLOG.md`; fix from PR #14 merged and deployed.
+- **2026-12-14 (location and set fix):** one-liner and shooting schedule printed the base place and dropped the set; all four outputs (PDF and CSV) now print the scene's setting. `tests/test_report_set_names.py`; 1266 pass, 1 skipped. Merged and deployed (PR #14, 5bf34d5); not yet checked on a real report.
 - **2026-12-14 (client feedback check):** Checked the 11-item client feedback backlog against the code (read only, nothing clicked in a browser). Confirmed: one-liner and shooting schedule reports print the base location without the set, while the schedule and call sheet show both; manually added cast reaches breakdown reports and CSV but not the schedule, day-out-of-days or cast list; no save-and-add-another for crew, no hide-removed-scenes toggle, no logo upload, no per-day scene count per cast member.
 - **2026-12-02 (sides):** merged and deployed (PR #10, e9ee2e6; migration 065 applied): `sides_pages.py`, `sides_service.py`, `sides_routes.py` (per-day status, production-wide status, PDF with `changed_only`), table `shooting_day_sides` and view `latest_shooting_day_sides`. Revision import now stores the revised PDF at `{script_id}/revisions/v{n}-{uuid}.pdf` and the viewer serves it; earlier revisions have no PDF, so sides refuse (409) until re-imported. Staleness fires on scene-level change only. Sides button and menu on the Call Sheet tab and schedule day. Spec `docs/superpowers/specs/2026-12-02-sides-design.md`; detail in BACKLOG.
 - **2026-12-02 (sides page fix):** the first real download showed sides cut the wrong pages, because `scenes.page_start/page_end` are parser estimates, not PDF pages. Pages are now found by scanning the stored PDF for each scene's printed number and heading (`sides_locator.py`); scenes not found are reported and left out. Verified on Video Village Day 2 against the real database and PDF (no issue row written). Branch `fix/sides-locate-pages`.
