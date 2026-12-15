@@ -6,7 +6,7 @@ Handles sending beta launch invitation emails to users.
 from flask import Blueprint, request, jsonify
 from services.email_service import send_welcome_email, is_configured
 from services.email_tracking_service import log_email_sent, get_email_analytics, get_recent_emails, check_if_email_sent
-from middleware.auth import optional_auth, get_user_id
+from middleware.auth import optional_auth, require_auth, require_superuser, get_user_id
 from db.supabase_client import SupabaseDB
 
 beta_bp = Blueprint('beta', __name__, url_prefix='/api/beta')
@@ -14,7 +14,8 @@ db = SupabaseDB()
 
 
 @beta_bp.route('/send-launch-email', methods=['POST'])
-@optional_auth
+@require_auth
+@require_superuser
 def send_launch_email():
     """
     Send beta launch email to a user.
@@ -82,7 +83,8 @@ def send_launch_email():
 
 
 @beta_bp.route('/send-bulk-launch-emails', methods=['POST'])
-@optional_auth
+@require_auth
+@require_superuser
 def send_bulk_launch_emails():
     """
     Send beta launch emails to multiple users.

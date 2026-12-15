@@ -15,7 +15,7 @@ import secrets
 from datetime import datetime, timedelta
 from flask import Blueprint, request, jsonify, g
 from db.supabase_client import get_supabase_client, get_supabase_admin, fetch_single
-from middleware.auth import require_auth, get_user_id
+from middleware.auth import require_auth, require_superuser, get_user_id
 from middleware.authorization import require_script_role, from_script, ROLE_RANK
 from services.entitlement_service import require_team_tier, get_entitlement
 from services.email_service import send_invite_accepted_notification, send_team_invite, send_member_removed, send_invite_revoked, send_test_email, is_configured as email_configured
@@ -972,6 +972,8 @@ def delete_notification(notification_id):
 # ============ Email Test Routes ============
 
 @invite_bp.route('/api/email/test', methods=['POST'])
+@require_auth
+@require_superuser
 def test_email():
     """
     Send a test email to verify email service is working.
@@ -1009,6 +1011,8 @@ def test_email():
 
 
 @invite_bp.route('/api/email/status', methods=['GET'])
+@require_auth
+@require_superuser
 def email_status():
     """Check if email service is configured."""
     return jsonify({

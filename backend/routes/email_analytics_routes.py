@@ -9,13 +9,14 @@ from services.email_tracking_service import (
     get_recent_emails,
     check_if_email_sent
 )
-from middleware.auth import optional_auth
+from middleware.auth import require_auth, require_superuser
 
 analytics_bp = Blueprint('email_analytics', __name__, url_prefix='/api/email-analytics')
 
 
 @analytics_bp.route('/metrics', methods=['GET'])
-@optional_auth
+@require_auth
+@require_superuser
 def get_metrics():
     """
     Get email metrics and analytics.
@@ -60,7 +61,8 @@ def get_metrics():
 
 
 @analytics_bp.route('/recent', methods=['GET'])
-@optional_auth
+@require_auth
+@require_superuser
 def get_recent():
     """
     Get recent sent emails.
@@ -104,7 +106,8 @@ def get_recent():
 
 
 @analytics_bp.route('/check-sent', methods=['POST'])
-@optional_auth
+@require_auth
+@require_superuser
 def check_sent():
     """
     Check if an email was already sent to a recipient.
@@ -140,7 +143,8 @@ def check_sent():
 
 
 @analytics_bp.route('/summary', methods=['GET'])
-@optional_auth
+@require_auth
+@require_superuser
 def get_summary():
     """
     Get a summary of all email campaigns.

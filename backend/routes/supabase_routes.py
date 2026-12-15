@@ -394,7 +394,7 @@ def get_script_metadata(script_id):
 # ============================================
 
 @supabase_bp.route('/api/upload', methods=['POST'])
-@optional_auth
+@require_auth
 def upload_script():
     """
     Upload a script to Supabase.

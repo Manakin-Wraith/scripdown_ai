@@ -182,9 +182,12 @@ def resend_webhook():
         # Debug: log all incoming headers so we can verify the svix format
         print(f"[Resend webhook] Headers: { {k: v for k, v in request.headers if k.lower().startswith('svix') or k.lower() == 'resend-signature'} }")
 
+        # Fail closed: unsigned events are never accepted. There is no bypass flag.
         webhook_secret = os.getenv('RESEND_WEBHOOK_SECRET', '')
-        sig_bypass = os.getenv('RESEND_WEBHOOK_SKIP_VERIFY', 'false').lower() == 'true'
-        if webhook_secret and not sig_bypass and not verify_resend_signature(payload, dict(request.headers), webhook_secret):
+        if not webhook_secret:
+            print("[Resend webhook] RESEND_WEBHOOK_SECRET is not set — rejecting")
+            return jsonify({'error': 'Webhook not configured'}), 503
+        if not verify_resend_signature(payload, dict(request.headers), webhook_secret):
             print(f"[Resend webhook] Invalid signature — rejecting")
             return jsonify({'error': 'Invalid signature'}), 401
 
