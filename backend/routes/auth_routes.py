@@ -6,12 +6,13 @@ Handles welcome emails, signup plan assignment, and other auth-related functiona
 from flask import Blueprint, request, jsonify
 from services.email_service import send_welcome_email, send_feature_announcement_email, is_configured
 from db.supabase_client import get_supabase_client
-from middleware.auth import require_auth, get_user_id, get_current_user
+from middleware.auth import require_auth, require_superuser, get_user_id, get_current_user
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/auth')
 
 
 @auth_bp.route('/welcome-email', methods=['POST'])
+@require_auth
 def send_welcome_email_route():
     """
     Send welcome email to a new user after signup.
@@ -29,7 +30,9 @@ def send_welcome_email_route():
         if not data:
             return jsonify({'error': 'Request body required'}), 400
         
-        email = data.get('email')
+        # Only ever mail the signed-in user's own address (never a body-supplied one),
+        # so this route cannot be used to send mail from our domain to third parties.
+        email = (get_current_user() or {}).get('email')
         full_name = data.get('full_name', '')
         signup_plan = data.get('plan')
 
@@ -89,6 +92,7 @@ def send_welcome_email_route():
 
 
 @auth_bp.route('/check-payment-status', methods=['POST'])
+@require_auth
 def check_payment_status():
     """
     Check if a user has paid for beta access.
@@ -102,7 +106,8 @@ def check_payment_status():
         if not data:
             return jsonify({'error': 'Request body required'}), 400
         
-        email = data.get('email')
+        # A caller may only look up their own payment status.
+        email = (get_current_user() or {}).get('email')
         
         if not email:
             return jsonify({'error': 'Email is required'}), 400
@@ -198,6 +203,8 @@ def set_plan():
 
 
 @auth_bp.route('/send-feature-announcement', methods=['POST'])
+@require_auth
+@require_superuser
 def send_feature_announcement():
     """
     Send feature announcement email to specific users or all users.

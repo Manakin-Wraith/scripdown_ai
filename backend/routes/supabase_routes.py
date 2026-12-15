@@ -203,10 +203,9 @@ def get_scripts():
                     script_ids.add(script['id'])
                     owned_scripts[script['id']] = script
         else:
-            # No auth - just get legacy scripts
-            legacy_result = supabase.table('scripts').select('*').is_('user_id', 'null').execute()
-            for script in legacy_result.data or []:
-                owned_scripts[script['id']] = script
+            # Anonymous callers get nothing: ownerless (legacy) scripts are
+            # visible only to logged-in users (docs/rebuild/00-database-access.md).
+            return jsonify({'scripts': []}), 200
         
         scripts = []
         
@@ -394,7 +393,7 @@ def get_script_metadata(script_id):
 # ============================================
 
 @supabase_bp.route('/api/upload', methods=['POST'])
-@optional_auth
+@require_auth
 def upload_script():
     """
     Upload a script to Supabase.

@@ -2,8 +2,11 @@
 
 Living progress doc. Update it at the end of each work session: Current state, Next steps, the Backlog board and a dated Changelog line. Full detail for every backlog entry lives in `docs/BACKLOG.md` (the long-form file this was split from on 2026-11-18).
 
-## Current state (2026-12-14)
+## Current state (2026-12-15)
 
+- **Database lockdown, step 1 (backend) is written, tested, NOT deployed; the SQL lockdown has not been run.** Every server query now uses the service key; email, analytics, announcement, upload and stripboard routes need login (most need superuser); the Resend webhook fails closed (needs `RESEND_WEBHOOK_SECRET` set on Railway first); `script_routes.py` cut to the stripboard PDF. New guard test `tests/test_route_auth_coverage.py`. Anonymous `/api/scripts` now returns an empty list (caught by security review). Backend tests: 1273 pass, 1 skipped; frontend build passes. Next: deploy, run `docs/rebuild/sql/00_audit.sql`, adjust and apply `00_lockdown.draft.sql`. The Supabase connector was on the wrong account, so the audit has not run.
+
+- **Rebuild mapping done (`docs/APP_MAP.md`); database read access must be fixed first.** The public anon key can read scripts, scenes and account data without a login. Not fixed yet.
 - **Parked after the client feedback check; the location and set fix is live (PR #14, 5bf34d5).** The one-liner and shooting schedule keep the set name (not yet checked on a real report). The other client items are recorded in `docs/BACKLOG.md` and not started. Backend tests: 1266 pass, 1 skipped.
 - **Sides are live and working in the app (reported 2026-12-02).** Merged in PRs #10 (e9ee2e6), #11 (page lookup fix) and #12 (strike-out). From a shoot day you download the day's script pages cut from the current revision PDF, in schedule order, with a footer stamp and scenes not on that day struck out; sides go out of date when a revision changes the day's scenes. Open: the schedule day column header is cramped (see Next steps); the changed-pages and out-of-date flows were not exercised against a real revision change. Backend tests: 1254 pass, 1 skipped.
 - **Call sheet fixes are live (73b9df7), not yet clicked through in a browser.** Locations, cast and crew can't be added twice, the editor stays put after edits, the production Call Sheet tab lists every shoot day with its status, and the schedule's Generate menu is readable. Backend tests: 1120 pass, 1 skipped.
@@ -22,15 +25,16 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Next steps
 
-1. **Escape text in report HTML and CSV:** scene text from uploaded scripts is printed unescaped, and PDF generation does not restrict what it fetches.
-2. **Client feedback, daily workflow:** save-and-add-another for crew, and get manually added cast into the schedule, day-out-of-days and cast list.
-3. **Ask the client what "stripboard" means** (the Stripboard tab, the Board or the one-liner report) before removing anything.
-4. **Test the recent fixes on real data:** set names on a one-liner and shooting schedule; the call sheet list; adding a location, crew and cast on Video Village Day 2; the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
-5. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
-6. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
-7. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
-8. **Finish slow page loads:** measure `/api/scripts/:id/scenes`, then Supabase advisors and indexes, `select('*')` trimming, caching headers, polling backoff. Remove `CORS_EXTRA_ORIGINS` from Railway.
-9. **Navigation Phase 2 (~3 to 5 days, frontend):** production shell with a Prep / Plan / Output / Admin sidebar, a production switcher, nested routes, one place for team management.
+1. **Finish closing public read access to the database:** set `RESEND_WEBHOOK_SECRET` on Railway, deploy the backend, run the audit SQL, apply the lockdown SQL, click through login/profile/avatar/notifications/admin. See `docs/rebuild/00-database-access.md`.
+2. **Escape text in report HTML and CSV:** scene text from uploaded scripts is printed unescaped, and PDF generation does not restrict what it fetches.
+3. **Client feedback, daily workflow:** save-and-add-another for crew, and get manually added cast into the schedule, day-out-of-days and cast list.
+4. **Ask the client what "stripboard" means** (the Stripboard tab, the Board or the one-liner report) before removing anything.
+5. **Test the recent fixes on real data:** set names on a one-liner and shooting schedule; the call sheet list; adding a location, crew and cast on Video Village Day 2; the Generate menu; one schedule Save then reload; the two-tab "schedule changed" message; Download on a report; regenerate the Video Village breakdown and shooting schedule (48 scenes, no repeated numbers).
+6. **Check the team member's plan:** one profile shows an active team plan that expired on 2026-11-25. The app does not enforce `subscription_expires_at`.
+7. **Make the schedule board load faster:** `get_shooting_days` queries once per day.
+8. **Click through navigation Phase 1 and the production Cast tab in a real browser.** Neither was ever run by hand.
+9. **Finish slow page loads:** measure `/api/scripts/:id/scenes`, then Supabase advisors and indexes, `select('*')` trimming, caching headers, polling backoff. Remove `CORS_EXTRA_ORIGINS` from Railway.
+10. **Navigation Phase 2 (~3 to 5 days, frontend):** production shell with a Prep / Plan / Output / Admin sidebar, a production switcher, nested routes, one place for team management.
 
 ## Backlog board
 
@@ -38,6 +42,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
+- **Database lockdown, deploy and SQL** — branch `fix/close-public-db-access`; set `RESEND_WEBHOOK_SECRET` on Railway, deploy, run audit SQL, apply lockdown SQL, click through; rotate PayFast token and share link
+- **Ownerless (legacy) scripts open to any logged-in user** — `_user_can_access_script` and `get_scripts` allow it; count them once Supabase access works, then give them owners or remove the rule
 - **Escape text in report HTML and CSV** — scene text is printed unescaped, and CSV cells can start a formula; found in security review of PR 14
 - **Manual cast reaches scheduling** — missing from schedule, day-out-of-days and cast list; client feedback
 - **Crew save and add another** — the window closes after each save; client feedback
@@ -120,6 +126,9 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
+- **2026-12-15 (database lockdown, step 1):** backend closed (anonymous `/api/scripts` returns nothing) (service key only, email/analytics/upload/stripboard routes locked, webhook fails closed, `script_routes.py` cut down, route auth guard test); on branch `fix/close-public-db-access`, not deployed. SQL lockdown and audit still to do.
+
+- **2026-12-14 (rebuild map):** mapped frontend, backend and live database in `docs/APP_MAP.md`; found anon-key read access to private tables.
 - **2026-12-14 (parked):** recorded the 11 client feedback items and what the code shows for each in `docs/BACKLOG.md`; fix from PR #14 merged and deployed.
 - **2026-12-14 (location and set fix):** one-liner and shooting schedule printed the base place and dropped the set; all four outputs (PDF and CSV) now print the scene's setting. `tests/test_report_set_names.py`; 1266 pass, 1 skipped. Merged and deployed (PR #14, 5bf34d5); not yet checked on a real report.
 - **2026-12-14 (client feedback check):** Checked the 11-item client feedback backlog against the code (read only, nothing clicked in a browser). Confirmed: one-liner and shooting schedule reports print the base location without the set, while the schedule and call sheet show both; manually added cast reaches breakdown reports and CSV but not the schedule, day-out-of-days or cast list; no save-and-add-another for crew, no hide-removed-scenes toggle, no logo upload, no per-day scene count per cast member.

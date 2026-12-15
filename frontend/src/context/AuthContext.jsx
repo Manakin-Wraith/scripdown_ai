@@ -140,9 +140,11 @@ export const AuthProvider = ({ children }) => {
                                     // Send welcome email AFTER verification & profile creation
                                     fetch(`${API_BASE_URL}/api/auth/welcome-email`, {
                                         method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
+                                        headers: {
+                                            'Content-Type': 'application/json',
+                                            'Authorization': `Bearer ${session.access_token}`
+                                        },
                                         body: JSON.stringify({
-                                            email: session.user.email,
                                             full_name: pendingName,
                                             plan: data.signup_plan
                                         })

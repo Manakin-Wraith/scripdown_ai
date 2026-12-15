@@ -28,19 +28,18 @@ SUPABASE_ANON_KEY = os.getenv('SUPABASE_ANON_KEY')
 SUPABASE_SERVICE_KEY = os.getenv('SUPABASE_SERVICE_KEY')
 
 
-@lru_cache(maxsize=1)
 def get_supabase_client() -> 'Client':
     """
-    Get a cached Supabase client instance.
-    Uses the anon key for client-side operations.
+    Server-side Supabase client.
+
+    Historically this used the public (anon) key. The anon key ships inside the
+    frontend bundle and the database is locked to it (see
+    docs/rebuild/00-database-access.md), so the backend must never query with
+    it: every server query goes through the service-role client. Access control
+    is enforced in the routes (require_auth / require_script_role), not by RLS.
+    Name kept so existing call sites keep working.
     """
-    if not SUPABASE_AVAILABLE:
-        raise ImportError("supabase-py is not installed")
-    
-    if not SUPABASE_URL or not SUPABASE_ANON_KEY:
-        raise ValueError("SUPABASE_URL and SUPABASE_ANON_KEY must be set in environment")
-    
-    return create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
+    return get_supabase_admin()
 
 
 @lru_cache(maxsize=1)
