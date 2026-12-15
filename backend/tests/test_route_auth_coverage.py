@@ -31,7 +31,7 @@ PUBLIC_BY_DESIGN = {
     'reports.get_shared_printable': 'share-link report (unguessable token)',
     'beta.track_referral': 'landing-page referral form; only logs, touches no data',
     # optional_auth routes that do their own per-script check
-    'supabase.get_scripts': 'returns only the caller\'s scripts; empty when anonymous',
+    'supabase.get_scripts': 'returns only the caller\'s scripts (plus ownerless legacy ones); empty list when anonymous',
     'supabase.get_location_aliases': 'checks _user_can_access_script',
     'supabase.get_location_health': 'checks _user_can_access_script',
     'supabase.get_location_suggestions': 'checks _user_can_access_script',
@@ -118,3 +118,16 @@ def test_server_client_never_uses_anon_key():
     # get_supabase_client must resolve to the admin client factory
     import inspect
     assert 'get_supabase_admin()' in inspect.getsource(supabase_client.get_supabase_client)
+
+
+def test_anonymous_script_list_is_empty_and_touches_no_data(flask_app, monkeypatch):
+    from routes import supabase_routes
+
+    class Boom:
+        def table(self, *_a, **_k):
+            raise AssertionError("anonymous /api/scripts must not query the database")
+
+    monkeypatch.setattr(supabase_routes, 'supabase', Boom())
+    resp = flask_app.test_client().get('/api/scripts')
+    assert resp.status_code == 200
+    assert resp.get_json() == {'scripts': []}
