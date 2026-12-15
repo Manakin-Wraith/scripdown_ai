@@ -4,7 +4,7 @@ Living progress doc. Update it at the end of each work session: Current state, N
 
 ## Current state (2026-12-15)
 
-- **Database lockdown, step 1 (backend) is written, tested, NOT deployed; the SQL lockdown has not been run.** Every server query now uses the service key; email, analytics, announcement, upload and stripboard routes need login (most need superuser); the Resend webhook fails closed (needs `RESEND_WEBHOOK_SECRET` set on Railway first); `script_routes.py` cut to the stripboard PDF. New guard test `tests/test_route_auth_coverage.py`. Backend tests: 1272 pass, 1 skipped; frontend build passes. Next: deploy, run `docs/rebuild/sql/00_audit.sql`, adjust and apply `00_lockdown.draft.sql`. The Supabase connector was on the wrong account, so the audit has not run.
+- **Database lockdown, step 1 (backend) is written, tested, NOT deployed; the SQL lockdown has not been run.** Every server query now uses the service key; email, analytics, announcement, upload and stripboard routes need login (most need superuser); the Resend webhook fails closed (needs `RESEND_WEBHOOK_SECRET` set on Railway first); `script_routes.py` cut to the stripboard PDF. New guard test `tests/test_route_auth_coverage.py`. Anonymous `/api/scripts` now returns an empty list (caught by security review). Backend tests: 1273 pass, 1 skipped; frontend build passes. Next: deploy, run `docs/rebuild/sql/00_audit.sql`, adjust and apply `00_lockdown.draft.sql`. The Supabase connector was on the wrong account, so the audit has not run.
 
 - **Rebuild mapping done (`docs/APP_MAP.md`); database read access must be fixed first.** The public anon key can read scripts, scenes and account data without a login. Not fixed yet.
 - **Parked after the client feedback check; the location and set fix is live (PR #14, 5bf34d5).** The one-liner and shooting schedule keep the set name (not yet checked on a real report). The other client items are recorded in `docs/BACKLOG.md` and not started. Backend tests: 1266 pass, 1 skipped.
@@ -43,6 +43,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 ### Now
 
 - **Database lockdown, deploy and SQL** — branch `fix/close-public-db-access`; set `RESEND_WEBHOOK_SECRET` on Railway, deploy, run audit SQL, apply lockdown SQL, click through; rotate PayFast token and share link
+- **Ownerless (legacy) scripts open to any logged-in user** — `_user_can_access_script` and `get_scripts` allow it; count them once Supabase access works, then give them owners or remove the rule
 - **Escape text in report HTML and CSV** — scene text is printed unescaped, and CSV cells can start a formula; found in security review of PR 14
 - **Manual cast reaches scheduling** — missing from schedule, day-out-of-days and cast list; client feedback
 - **Crew save and add another** — the window closes after each save; client feedback
@@ -125,7 +126,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
-- **2026-12-15 (database lockdown, step 1):** backend closed (service key only, email/analytics/upload/stripboard routes locked, webhook fails closed, `script_routes.py` cut down, route auth guard test); on branch `fix/close-public-db-access`, not deployed. SQL lockdown and audit still to do.
+- **2026-12-15 (database lockdown, step 1):** backend closed (anonymous `/api/scripts` returns nothing) (service key only, email/analytics/upload/stripboard routes locked, webhook fails closed, `script_routes.py` cut down, route auth guard test); on branch `fix/close-public-db-access`, not deployed. SQL lockdown and audit still to do.
 
 - **2026-12-14 (rebuild map):** mapped frontend, backend and live database in `docs/APP_MAP.md`; found anon-key read access to private tables.
 - **2026-12-14 (parked):** recorded the 11 client feedback items and what the code shows for each in `docs/BACKLOG.md`; fix from PR #14 merged and deployed.

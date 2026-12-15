@@ -30,6 +30,15 @@ Status: 2026-12-15 fix step 1 (backend) done in the working tree, not deployed; 
 4. Click through login, signup, profile edit, avatar, notifications and an admin page.
 5. Treat the PayFast token and share token as exposed: ask PayFast about rotating the token, and re-issue the share link.
 
+## Done in the working tree (2026-12-15, branch `fix/close-public-db-access`, not deployed)
+
+- Server queries use the service key only (`get_supabase_client()` returns the admin client).
+- Failures 2 to 6 closed: email, announcement, analytics routes are superuser-only; `welcome-email` and `check-payment-status` use the caller's own email; `/api/upload` and the stripboard PDF need login; `script_routes.py` cut to the stripboard PDF.
+- Failure 7 closed: the Resend webhook fails closed and the skip flag is gone. `RESEND_WEBHOOK_SECRET` must be set on Railway before deploying.
+- Anonymous `/api/scripts` returns an empty list (it used to list ownerless scripts).
+- Guard: `backend/tests/test_route_auth_coverage.py` fails if a route loses login and is not on its allowlist.
+- Still open: failure 1 (the database itself), the audit, the SQL lockdown, PayFast token and share link rotation, and the ownerless-script rule.
+
 ## Possible gaps still to check
 
 - [ ] Can the public key, or a new signed-up user, write or delete? (audit query)
