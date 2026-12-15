@@ -42,6 +42,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ### Now
 
+- **Database lockdown, deploy and SQL** — branch `fix/close-public-db-access`; set `RESEND_WEBHOOK_SECRET` on Railway, deploy, run audit SQL, apply lockdown SQL, click through; rotate PayFast token and share link
 - **Escape text in report HTML and CSV** — scene text is printed unescaped, and CSV cells can start a formula; found in security review of PR 14
 - **Manual cast reaches scheduling** — missing from schedule, day-out-of-days and cast list; client feedback
 - **Crew save and add another** — the window closes after each save; client feedback
@@ -123,6 +124,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 - **Slow page loads, frontend** (shipped 2026-11-19) — code splitting, scoped `get_scenes`, compression merged as a4eca72; Lighthouse 84 to 99, LCP 4.5 s to 2.0 s; production serves the split bundle
 
 ## Changelog
+
+- **2026-12-15 (database lockdown, step 1):** backend closed (service key only, email/analytics/upload/stripboard routes locked, webhook fails closed, `script_routes.py` cut down, route auth guard test); on branch `fix/close-public-db-access`, not deployed. SQL lockdown and audit still to do.
 
 - **2026-12-14 (rebuild map):** mapped frontend, backend and live database in `docs/APP_MAP.md`; found anon-key read access to private tables.
 - **2026-12-14 (parked):** recorded the 11 client feedback items and what the code shows for each in `docs/BACKLOG.md`; fix from PR #14 merged and deployed.
