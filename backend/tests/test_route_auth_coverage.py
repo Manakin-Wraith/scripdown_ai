@@ -128,6 +128,8 @@ def test_anonymous_script_list_is_empty_and_touches_no_data(flask_app, monkeypat
             raise AssertionError("anonymous /api/scripts must not query the database")
 
     monkeypatch.setattr(supabase_routes, 'supabase', Boom())
+    import middleware.auth as auth_mw
+    monkeypatch.setattr(auth_mw, 'DEV_MODE', False)  # local .env may enable the dev bypass
     resp = flask_app.test_client().get('/api/scripts')
     assert resp.status_code == 200
     assert resp.get_json() == {'scripts': []}
