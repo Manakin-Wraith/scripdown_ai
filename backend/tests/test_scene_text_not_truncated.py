@@ -39,3 +39,13 @@ def test_oversized_scene_fails_with_clear_error_instead_of_unbounded_prompt():
         analyze_scene_with_gemini('x' * (MAX_SCENE_PROMPT_CHARS + 1), 'HOUSE')
     assert exc.value.category == 'scene_too_long'
     assert 'Split it' in exc.value.user_message
+
+
+def test_oversized_setting_cannot_bypass_the_prompt_cap():
+    import pytest
+    from routes.supabase_routes import analyze_scene_with_gemini, MAX_PROMPT_CHARS
+    from services.gemini_client import GeminiError
+
+    with pytest.raises(GeminiError) as exc:
+        analyze_scene_with_gemini('short scene text ' * 10, 'X' * (MAX_PROMPT_CHARS + 1))
+    assert exc.value.category == 'scene_too_long'

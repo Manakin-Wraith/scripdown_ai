@@ -3056,6 +3056,9 @@ def analyze_scene(scene_id):
 # this is generous. Above it the scene fails with a clear message instead of
 # silently dropping text or sending an unbounded prompt.
 MAX_SCENE_PROMPT_CHARS = 100_000
+# Bound on the assembled prompt, so setting, previous-scene context, speakers and
+# the template cannot push a scene under the cap past a sane total.
+MAX_PROMPT_CHARS = MAX_SCENE_PROMPT_CHARS + 20_000
 
 
 def analyze_scene_with_gemini(scene_text, setting, known_speakers=None, shot_type=None, location_hierarchy=None, prev_scene_context=None):
@@ -3181,6 +3184,13 @@ IMPORTANT:
 - Return ONLY the JSON, no markdown or extra text
 """
     
+    if len(prompt) > MAX_PROMPT_CHARS:
+        raise GeminiError(
+            "scene_too_long",
+            "This scene's context is too large to analyze. Shorten its setting or "
+            "description, or split the scene, then re-analyze.",
+        )
+
     try:
         response_text = generate_with_retry(
             prompt,
