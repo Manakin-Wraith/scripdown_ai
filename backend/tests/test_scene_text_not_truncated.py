@@ -28,3 +28,14 @@ def test_no_scene_text_slice_in_ingest_or_prompt():
         src = (root / rel).read_text()
         assert 'scene_text[:5000]' not in src, rel
         assert 'scene_text[:8000]' not in src, rel
+
+
+def test_oversized_scene_fails_with_clear_error_instead_of_unbounded_prompt():
+    import pytest
+    from routes.supabase_routes import analyze_scene_with_gemini, MAX_SCENE_PROMPT_CHARS
+    from services.gemini_client import GeminiError
+
+    with pytest.raises(GeminiError) as exc:
+        analyze_scene_with_gemini('x' * (MAX_SCENE_PROMPT_CHARS + 1), 'HOUSE')
+    assert exc.value.category == 'scene_too_long'
+    assert 'Split it' in exc.value.user_message

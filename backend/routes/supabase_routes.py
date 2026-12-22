@@ -3051,6 +3051,13 @@ def analyze_scene(scene_id):
         return jsonify({'error': str(e)}), 500
 
 
+# Safety cap on what one scene may send to Gemini. Scene text is stored in full;
+# the largest real scene measured was ~53k chars (a missed scene heading), so
+# this is generous. Above it the scene fails with a clear message instead of
+# silently dropping text or sending an unbounded prompt.
+MAX_SCENE_PROMPT_CHARS = 100_000
+
+
 def analyze_scene_with_gemini(scene_text, setting, known_speakers=None, shot_type=None, location_hierarchy=None, prev_scene_context=None):
     """
     Use Gemini to analyze a single scene.
@@ -3113,6 +3120,14 @@ def analyze_scene_with_gemini(scene_text, setting, known_speakers=None, shot_typ
         )
         char_json = '    "characters": ["CHARACTER1", "CHARACTER2"],'
     
+    if len(scene_text) > MAX_SCENE_PROMPT_CHARS:
+        raise GeminiError(
+            "scene_too_long",
+            f"This scene is {len(scene_text):,} characters, which is too long to analyze. "
+            "It is probably several scenes merged by a missed scene heading. "
+            "Split it into separate scenes, then re-analyze.",
+        )
+
     prompt = f"""Analyze this screenplay scene and extract detailed breakdown information.
 
 Scene Setting: {setting}
