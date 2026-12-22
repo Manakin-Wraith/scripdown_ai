@@ -1064,7 +1064,7 @@ def detect_and_create_scenes(script_id, full_text, pages_data=None):
             'int_ext': scene['int_ext'],
             'setting': scene['setting'],
             'time_of_day': scene['time_of_day'],
-            'scene_text': scene_text[:5000],
+            'scene_text': scene_text,
             'text_start': scene['text_start'],
             'text_end': text_end,
             'page_start': page_start,
@@ -3118,7 +3118,7 @@ def analyze_scene_with_gemini(scene_text, setting, known_speakers=None, shot_typ
 Scene Setting: {setting}
 {prev_context_block}{context_block}
 Scene Text:
-{scene_text[:8000]}
+{scene_text}
 
 Extract and return ONLY valid JSON:
 {char_instruction}
