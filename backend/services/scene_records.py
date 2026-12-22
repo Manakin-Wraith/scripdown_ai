@@ -30,7 +30,7 @@ def build_scene_record(ps, full_text: str = '') -> dict:
         'int_ext': ps.int_ext,
         'setting': canon_setting,
         'time_of_day': ps.time_of_day,
-        'scene_text': scene_text[:5000],
+        'scene_text': scene_text,
         'text_start': ps.text_start,
         'text_end': ps.text_end,
         'page_start': ps.page_start,
