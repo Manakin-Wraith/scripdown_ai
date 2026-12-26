@@ -2,8 +2,9 @@
 
 Living progress doc. Update it at the end of each work session: Current state, Next steps, the Backlog board and a dated Changelog line. Full detail for every backlog entry lives in `docs/BACKLOG.md` (the long-form file this was split from on 2026-11-18).
 
-## Current state (2026-12-14)
+## Current state (2026-12-26)
 
+- **The 5,000-character scene cut is gone (PRs #16 and #17, deployed by push to `main`, not checked on a real upload).** New uploads keep full scene text and the AI sees all of it; scenes over 100k chars fail with a split-it message. 55 existing scenes are still truncated until the backfill. Import and analysis audit and 10x floorplan are in `docs/`. Backend tests: 1270 pass, 1 skipped.
 - **Parked after the client feedback check; the location and set fix is live (PR #14, 5bf34d5).** The one-liner and shooting schedule keep the set name (not yet checked on a real report). The other client items are recorded in `docs/BACKLOG.md` and not started. Backend tests: 1266 pass, 1 skipped.
 - **Sides are live and working in the app (reported 2026-12-02).** Merged in PRs #10 (e9ee2e6), #11 (page lookup fix) and #12 (strike-out). From a shoot day you download the day's script pages cut from the current revision PDF, in schedule order, with a footer stamp and scenes not on that day struck out; sides go out of date when a revision changes the day's scenes. Open: the schedule day column header is cramped (see Next steps); the changed-pages and out-of-date flows were not exercised against a real revision change. Backend tests: 1254 pass, 1 skipped.
 - **Call sheet fixes are live (73b9df7), not yet clicked through in a browser.** Locations, cast and crew can't be added twice, the editor stays put after edits, the production Call Sheet tab lists every shoot day with its status, and the schedule's Generate menu is readable. Backend tests: 1120 pass, 1 skipped.
@@ -53,6 +54,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 - **First real PayFast payment check** — confirm the inbound ITN row goes `complete` and the grant lands
 
 ### Next
+- **Import and analysis rebuild** — floorplan in `docs/ARCH_Import_and_Analysis_Floorplan.md`; baselines measured; start with the parser (33% regex fallback, merged scenes) or the analysis worker
+- **Backfill truncated scene text** — 55 scenes at exactly 5,000 chars; 29 recoverable from `scripts.full_text` via `text_start`/`text_end`, 26 need their offsets checked; analysis of those scenes is stale until re-run
 
 - **Hide removed scenes toggle** — client feedback
 - **Call sheet redesign and logo upload** — compact header, printed layout; client feedback
@@ -77,6 +80,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 - **Merged cast list across scripts** — shared actor identity within a production
 
 ### Later
+- **Input length limits on scene fields** — `scene_text`, `setting`, `description` in manual create/update/split/merge, Flask `MAX_CONTENT_LENGTH`, per-user re-analysis rate limit; from security review of PR #16 (the Gemini prompt itself is already capped)
 
 - **Series page redesign and Series Phase 2** — finish or drop `worktree-series-accordion`
 - **Report version control** — and a CSV export that matches industry format
@@ -102,6 +106,7 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 - **Live PayFast ITN verification** — opportunistic, with the first real transaction
 
 ### Shipped
+- **Full scene text, no 5,000-char cut** (shipped 2026-12-26) — PR #16 (3a02561) and prompt-size cap PR #17 (57b8e2a)
 - **Location and set in reports** (shipped 2026-12-14) — one-liner and shooting schedule, PDF and CSV
 - **Schedule day header two-row layout** (shipped 2026-12-03) — PR #13, "Day N" no longer wraps
 
@@ -120,6 +125,8 @@ Read by the Bridge board. Four columns, one line per item. The long-form entry f
 
 ## Changelog
 
+- **2026-12-26 (scene text cut removed):** scene text was cut to 5,000 chars at ingest, so the AI never saw the tail of long scenes and revision diffs ignored edits past the cut. Full text is now stored and analyzed (PR #16, 3a02561), with a 100k scene / 120k prompt cap that fails the scene with a "split it" message (PR #17, 57b8e2a). `tests/test_scene_text_not_truncated.py`; 1270 pass, 1 skipped. Deployed by push to `main`, not checked on a real upload. Existing scenes are not backfilled: 55 scenes in 23 scripts are still stored at 5,000 chars (29 recoverable from `scripts.full_text`).
+- **2026-12-15 (import and analysis audit):** audit of upload, parsing and AI breakdown, with read-only queries on the live database. Floorplan and 10x plan in `docs/ARCH_Import_and_Analysis_Floorplan.md`; current-behavior reference with file:line citations in `docs/rebuild/06-ai-analysis.md`. Measured: 33% of scenes came from the regex fallback, analysis runs 4.4 to 6.6 s per scene (3 s is a fixed sleep), 15 of 35 scripts never analyzed. Docs only.
 - **2026-12-14 (parked):** recorded the 11 client feedback items and what the code shows for each in `docs/BACKLOG.md`; fix from PR #14 merged and deployed.
 - **2026-12-14 (location and set fix):** one-liner and shooting schedule printed the base place and dropped the set; all four outputs (PDF and CSV) now print the scene's setting. `tests/test_report_set_names.py`; 1266 pass, 1 skipped. Merged and deployed (PR #14, 5bf34d5); not yet checked on a real report.
 - **2026-12-14 (client feedback check):** Checked the 11-item client feedback backlog against the code (read only, nothing clicked in a browser). Confirmed: one-liner and shooting schedule reports print the base location without the set, while the schedule and call sheet show both; manually added cast reaches breakdown reports and CSV but not the schedule, day-out-of-days or cast list; no save-and-add-another for crew, no hide-removed-scenes toggle, no logo upload, no per-day scene count per cast member.
