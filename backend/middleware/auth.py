@@ -285,7 +285,7 @@ def require_superuser(f):
     """
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        from db.supabase_client import get_supabase_client
+        from db.supabase_client import get_supabase_admin
         
         user = get_current_user()
         if not user:
@@ -299,7 +299,7 @@ def require_superuser(f):
         
         try:
             # Check if user has superuser flag
-            supabase = get_supabase_client()
+            supabase = get_supabase_admin()
             result = supabase.table('profiles').select('is_superuser').eq('id', user_id).single().execute()
             
             if not result.data or not result.data.get('is_superuser'):

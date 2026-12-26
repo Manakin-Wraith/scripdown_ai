@@ -293,8 +293,8 @@ def list_users():
         JSON with user list
     """
     try:
-        from db.supabase_client import get_supabase_client
-        supabase = get_supabase_client()
+        from db.supabase_client import get_supabase_admin
+        supabase = get_supabase_admin()
         
         limit = int(request.args.get('limit', 50))
         offset = int(request.args.get('offset', 0))
@@ -334,8 +334,8 @@ def get_user_details(user_id):
         JSON with user details including scripts and activity
     """
     try:
-        from db.supabase_client import get_supabase_client
-        supabase = get_supabase_client()
+        from db.supabase_client import get_supabase_admin
+        supabase = get_supabase_admin()
         
         # Get user profile
         user_result = supabase.table('profiles')\
@@ -664,8 +664,8 @@ def get_system_health():
         JSON with system health indicators
     """
     try:
-        from db.supabase_client import get_supabase_client
-        supabase = get_supabase_client()
+        from db.supabase_client import get_supabase_admin
+        supabase = get_supabase_admin()
         
         # Check database connectivity
         db_healthy = True

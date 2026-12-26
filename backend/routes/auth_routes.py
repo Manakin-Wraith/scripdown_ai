@@ -5,8 +5,8 @@ Handles welcome emails, signup plan assignment, and other auth-related functiona
 
 from flask import Blueprint, request, jsonify
 from services.email_service import send_welcome_email, send_feature_announcement_email, is_configured
-from db.supabase_client import get_supabase_client
-from middleware.auth import require_auth, get_user_id, get_current_user
+from db.supabase_client import get_supabase_client, get_supabase_admin
+from middleware.auth import require_auth, require_superuser, get_user_id, get_current_user
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/auth')
 
@@ -198,6 +198,8 @@ def set_plan():
 
 
 @auth_bp.route('/send-feature-announcement', methods=['POST'])
+@require_auth
+@require_superuser
 def send_feature_announcement():
     """
     Send feature announcement email to specific users or all users.
@@ -231,7 +233,7 @@ def send_feature_announcement():
         features = data.get('features')
         send_to_all = data.get('send_to_all', False)
         
-        supabase = get_supabase_client()
+        supabase = get_supabase_admin()
         
         # If send_to_all is true, fetch all user emails from profiles
         if send_to_all:
